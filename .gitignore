@@ -1,0 +1,27 @@
+.env
+data/*.pdf
+data/*.docx
+logs/
+applied.sqlite3
+answers.sqlite3
+applications.xlsx
+screenshots/
+__pycache__/
+*.pyc
+.venv/
+venv/
+data/gmail_token.json*
+config/learned_answers.json
+# --- personal data / run artifacts (keep OFF GitHub) ---
+# (comments MUST be on their own line — inline comments break the pattern)
+config/profile.yaml
+config/pending_questions.json
+config/.dead_*.txt
+backups/
+*.pdf
+*.docx
+*.sqlite3
+*.sqlite3-*
+.DS_Store
+.env.*
+!.env.example

@@ -1,0 +1,171 @@
+# ============================================================================
+# Run behaviour. Everything here is safe to edit by hand.
+# ============================================================================
+
+# --- SAFETY ------------------------------------------------------------------
+# When true, the bot clicks Submit after filling. When false, it fills +
+# screenshots and stops (review mode). Env override: AUTO_SUBMIT=true/false.
+auto_submit: true
+
+# How many to apply to per run/cycle. The bot ranks all matches by resume-fit
+# (then recency) and applies only to the TOP N — e.g. set to 2 to apply only to
+# the 2 best-matching, most-recent positions each cycle.
+max_applications_per_run: 2
+
+# How to pick which jobs to apply to when there are more matches than the cap:
+#   match  = best resume-fit first, then most recent  (recommended)
+#   recent = purely newest first (old behaviour)
+selection:
+  rank_by: match
+
+# Seconds to wait between applications. Rapid-fire submits look bot-like and
+# can get you flagged; keep this human-ish.
+delay_between_applications_seconds: 15
+
+# Run the browser visibly (false) so you can watch, or headless (true).
+headless: false
+
+# When any answer was a best-guess (question not covered by your profile or the
+# answer cache), a VISIBLE run pauses this many seconds before clicking Submit
+# so you can correct it in the browser. 0 = never pause. Headless runs don't pause.
+review_pause_seconds: 45
+
+# Which browser to drive. "chrome" = your installed Google Chrome (visible window
+# you can watch); "" = Playwright's bundled Chromium.
+browser_channel: "chrome"
+
+# Live watch mode (python -m src.main --watch): how often to poll for NEW posts.
+watch_interval_minutes: 1
+
+# --- EMAIL VERIFICATION (Greenhouse security code) ----------------------------
+# Clicking Submit makes Greenhouse email an 8-character code to your address and
+# disables the button until it's typed in. The bot fetches the code from Gmail
+# automatically once you've done a ONE-TIME setup — either:
+#   python -m src.main --gmail-auth          (Gmail API; recommended)
+# or set GMAIL_USER + GMAIL_APP_PASSWORD in .env (IMAP).
+# With neither configured, a visible (headless: false) run pauses so YOU can
+# type the code; headless runs report status "verify_needed" instead.
+email_verification:
+  code_initial_wait_seconds: 15  # pause this long after submit BEFORE fetching, so
+                                 # this application's fresh code arrives (and we don't
+                                 # grab a stale code from a prior submission)
+  code_wait_seconds: 180     # how long to wait for the code email to arrive
+  manual_wait_seconds: 240   # visible-browser wait for you to type it yourself
+
+# Skip jobs that show an INTERACTIVE captcha challenge (hCaptcha, reCAPTCHA
+# image grid) — those can't be auto-solved. Score-based reCAPTCHA Enterprise
+# (an invisible badge on nearly every Greenhouse form) is NOT skipped; the bot
+# fills and submits, and reports "captcha_blocked" only if a challenge appears
+# on submit. See the README "CAPTCHA reality" note.
+skip_captcha_jobs: true
+
+# --- JOB DISCOVERY -----------------------------------------------------------
+discovery:
+  # Title keywords. A job matches if its title contains ANY of these (case-insensitive).
+  title_keywords:
+    - "Financial Analyst"
+    - "FP&A"
+    - "Finance"
+    - "Strategic Finance"
+    - "Financial Modeling"
+    - "Corporate Finance"
+    - "Financial Planning"
+    - "Treasury"
+
+  # Skip defense / aerospace companies (SpaceX, Anduril, Palantir, Lockheed, etc.)
+  # and any role whose title requires a security clearance / U.S. citizenship —
+  # those need US-person status the candidate can't provide. Set false to include.
+  exclude_defense: true
+  # Add more company tokens to skip here (lowercase board slugs):
+  defense_boards_extra: []
+
+  # Optional: only keep jobs whose location contains ANY of these. Empty = anywhere.
+  locations:
+    - "Remote"
+    - "United States"
+    - "Texas"
+    - "Dallas"
+    - "New York"
+    - "San Francisco"
+
+  # Optional: DROP jobs whose title contains ANY of these (this is an EXCLUDE
+  # list — never put "Finance"/"Financial" here or every finance job is dropped).
+  title_excludes:
+    - "Intern"
+    - "Internship"
+    - "Director"
+    - "Vice President"
+    - "Head of"
+
+  # Also scan the job DESCRIPTION (not just the title). Uses the more specific
+  # description_keywords below so we don't match every role that says "finance".
+  search_in_description: true
+
+  # Specific finance-domain phrases. A job also matches if its description
+  # contains ANY of these, even when the title isn't an obvious finance title
+  # (catches e.g. "Business Analyst" roles that are really FP&A).
+  description_keywords:
+    - "financial planning and analysis"
+    - "fp&a"
+    - "financial modeling"
+    - "forecasting and budgeting"
+    - "budgeting and forecasting"
+    - "variance analysis"
+    - "financial analyst"
+    - "treasury"
+
+# --- FRESHNESS PRIORITY ------------------------------------------------------
+# Apply to the newest listings first. Greenhouse exposes each job's listing
+# time (first_published), so we sort newest -> oldest before applying. With the
+# per-run cap, that means jobs posted within `tier_hours[0]` get applied first;
+# if there are none, it moves to tier_hours[1]; then everything older.
+freshness:
+  prioritize_newest_first: true
+  tier_hours: [3, 24]      # reporting/priority buckets: <=3h, then <=24h, then older
+  max_age_hours: 720       # apply to anything posted in the last 30 days (newest first).
+                           # The dedupe DB stops repeats, so a big window is safe.
+                           # Tighten with --hours N per run; null = no age limit at all.
+  fallback_to_last_24h: true   # when nothing NEW is found, apply to the last-24h
+                               # backlog (incl. jobs only dry-run-filled before)
+
+# --- LLM / ANSWER GENERATION -------------------------------------------------
+llm:
+  # MASTER SWITCH. true = use AI (Puter) for novel free-text questions like
+  # "Why do you want to work here?"; false = config + answer cache only.
+  # NOTE: when Puter has no credit (402), the bot auto-falls-back to the
+  # editable default_cover_letter template in profile.yaml — so these questions
+  # are still answered. Top up at puter.com (or set a paid OpenAI/Gemini key in
+  # .env) for genuinely AI-written answers. (Env override: USE_PUTER=true/false.)
+  use_puter: true
+
+  # Primary model used to answer screening questions. Puter model id format.
+  # NOTE: premium models (e.g. anthropic/claude-sonnet-4-6) cost Puter usage and
+  # can return 402 "insufficient_funds"; the cheap ones run on the free tier.
+  primary_model: "openai/gpt-5.4-nano"
+
+  # Fallbacks tried in order if the primary errors out.
+  fallback_models:
+    - "google/gemini-3.1-flash-lite"
+    - "openai/gpt-5.4-mini"
+
+  # If true, query ALL of [primary + fallbacks] for each free-text question and
+  # let a judge model pick the best answer. Higher quality, ~3x the token cost.
+  ensemble: false
+  judge_model: "openai/gpt-5.4-nano"
+
+  # Hard limit on free-text answer length (characters) unless the form asks for more.
+  max_answer_chars: 900
+
+  temperature: 0.4
+
+  # RELEVANCE GATE: before applying, a cheap/fast model reads the title + JD and
+  # confirms it's genuinely a finance-domain role for you (drops e.g. "Mobile
+  # Engineer, Treasury" that only matched a keyword). Strongly recommended ON.
+  relevance_filter: true
+  relevance_model: "google/gemini-3.1-flash-lite"
+
+  # Learned answer cache: reuse saved answers for repeat questions so Puter is
+  # only used for genuinely NEW/unique questions (answers.sqlite3). The company
+  # name is templated out, so one answer adapts to every employer.
+  answer_cache: true
+  answer_cache_threshold: 0.86   # 0-1; how similar a past question must be to reuse it

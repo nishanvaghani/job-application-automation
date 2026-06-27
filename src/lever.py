@@ -1,0 +1,183 @@
+"""Fill and submit a Lever application (jobs.lever.co/<company>/<id>/apply).
+
+Lever forms are plain HTML keyed by `name` attributes: name/email/phone/location/
+org, urls[LinkedIn|GitHub|Portfolio], plus custom questions under cards[<uuid>].
+We subclass GreenhouseApplier purely to reuse its answer-resolution engine
+(_raw_answer / _from_profile / _standard_value / _from_custom / _snap_to_option,
+overlay dismissal, resume upload, uncertain-answer tracking) — only the form
+mechanics here are Lever-specific. Lever has NO emailed security-code gate.
+"""
+from __future__ import annotations
+
+import time
+
+from playwright.sync_api import Page
+
+from .apply import GreenhouseApplier, _norm
+from .discover import Job
+
+
+class LeverApplier(GreenhouseApplier):
+    CONFIRM = ("thank you", "application submitted", "received your application",
+               "successfully", "we'll be in touch", "thanks for applying")
+
+    def _run(self, page: Page, job: Job) -> tuple[str, str]:
+        self._uncertain = []
+        resp = page.goto(job.form_url, wait_until="domcontentloaded", timeout=45000)
+        if resp and resp.status >= 400:
+            return "skipped_unavailable", f"form returned HTTP {resp.status}"
+        self._dismiss_overlays(page)
+        try:
+            page.wait_for_selector("input[name='name'], input[type='file']", timeout=12000)
+        except Exception:  # noqa: BLE001
+            return "skipped_no_form", "no Lever application form on page"
+        page.wait_for_timeout(600)
+
+        self._upload_resume(page)
+        page.wait_for_timeout(1500)  # Lever parses the résumé and may autofill
+        filled, asked = self._fill_lever(page, job)
+
+        shot = self.shots / f"{job.company}_{job.job_id}.png"
+        page.screenshot(path=str(shot), full_page=True)
+        detail = f"filled={filled} llm_answered={asked} shot={shot.name} [lever]"
+
+        if not self._auto_submit():
+            return "dry_run", detail + " (auto_submit off)"
+        self._review_pause(page)
+        if self._submit_lever(page):
+            return "submitted", detail
+        fail = self.shots / f"{job.company}_{job.job_id}_submit_failed.png"
+        page.screenshot(path=str(fail), full_page=True)
+        return "error", detail + f" (submit not confirmed; see {fail.name})"
+
+    # ------------------------------------------------------------------ fields
+    def _fill_lever(self, page: Page, job: Job) -> tuple[int, int]:
+        filled = asked = 0
+
+        # Standard fields by Lever's stable `name` attributes.
+        name = self.profile.get("full_name") or \
+            f"{self.profile.get('first_name','')} {self.profile.get('last_name','')}".strip()
+        std = {
+            "input[name='name']": name,
+            "input[name='email']": self.profile.get("email", ""),
+            "input[name='phone']": self.profile.get("phone", ""),
+            "input[name='org']": self.common.get("current_company", ""),
+            "input[name='urls[LinkedIn]']": self.profile.get("linkedin", ""),
+            "input[name='urls[GitHub]']": self.profile.get("github", ""),
+            "input[name='urls[Portfolio]']": self.profile.get("portfolio", ""),
+        }
+        for sel, val in std.items():
+            if val and self._set_text(page, sel, val):
+                filled += 1
+        # Location is a type-ahead; type then accept the first suggestion.
+        if self._fill_location(page, self.profile.get("location_city", "")):
+            filled += 1
+
+        # Native <select> custom questions.
+        for sel in page.locator("select").all():
+            if not self._is_visible(sel):
+                continue
+            label = self._label_for(page, sel)
+            if not label:
+                continue
+            opts = [o.strip() for o in sel.locator("option").all_inner_texts() if o.strip()]
+            opts = [o for o in opts if _norm(o) not in ("", "select...", "select an option")]
+            val = self._resolve(label, "select", opts, job)
+            if val and self._set_select(sel, val):
+                filled += 1
+                asked += 0 if self._known(label) else 1
+
+        # Free-text custom questions (cards[...]). Skip the standard ones above.
+        for inp in page.locator("textarea, input[type='text']").all():
+            if not self._is_visible(inp) or self._already_filled(inp):
+                continue
+            nm = inp.get_attribute("name") or ""
+            if nm and ("urls[" in nm or nm in ("name", "phone", "org", "location")):
+                continue
+            label = self._label_for(page, inp)
+            if not label or "search" in _norm(label):
+                continue
+            ftype = "textarea" if inp.evaluate("e=>e.tagName") == "TEXTAREA" else "text"
+            known = self._known(label)
+            required = inp.evaluate("e=>e.required||e.getAttribute('aria-required')==='true'")
+            if not known and not required and ftype != "textarea":
+                continue
+            val = self._resolve(label, ftype, None, job)
+            if val and val.strip() and self._safe_fill(inp, val):
+                filled += 1
+                asked += 0 if known else 1
+
+        # Radio / checkbox custom questions (reuse Greenhouse group fillers).
+        filled += self._fill_choice_groups(page, job)
+        filled += self._fill_checkbox_groups(page, job)
+        filled += self._check_required_consents(page)
+        return filled, asked
+
+    def _fill_location(self, page: Page, value: str) -> bool:
+        if not value:
+            return False
+        loc = page.locator("input[name='location'], #location-input").first
+        if not loc.count():
+            return False
+        try:
+            loc.click()
+            loc.fill(value)
+            page.wait_for_timeout(1200)  # let suggestions load
+            sugg = page.locator(".dropdown-location .dropdown-item, "
+                                "[class*='location'] li, [role='option']").first
+            if sugg.count() and sugg.is_visible():
+                sugg.click(timeout=2500)
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _known(self, label: str) -> bool:
+        return self._standard_value(label) is not None or bool(self._from_profile(label)) \
+            or bool(self._from_custom(label))
+
+    def _set_text(self, page: Page, selector: str, value: str) -> bool:
+        loc = page.locator(selector).first
+        if not loc.count() or not self._is_visible(loc) or self._already_filled(loc):
+            return False
+        return self._safe_fill(loc, value)
+
+    def _safe_fill(self, loc, value: str) -> bool:
+        try:
+            loc.fill(value)
+            self._commit_field(loc)
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+
+    # ------------------------------------------------------------------ submit
+    def _review_pause(self, page: Page) -> None:
+        if self._uncertain and not self.cfg.headless:
+            secs = int(self.cfg.settings.get("review_pause_seconds", 45))
+            if secs > 0:
+                print(f"  ⏸  {len(self._uncertain)} guessed answer(s) — review in browser:")
+                for u in self._uncertain[:8]:
+                    print(f"      ? {u}")
+                print(f"      Submitting in {secs}s…")
+                page.wait_for_timeout(secs * 1000)
+
+    def _submit_lever(self, page: Page) -> bool:
+        btn = page.locator(
+            "button:has-text('Submit application'), button:has-text('Submit Application'), "
+            "button[type='submit'], input[type='submit']").first
+        if not btn.count():
+            return False
+        try:
+            btn.click(timeout=10000)
+        except Exception:  # noqa: BLE001
+            return False
+        for _ in range(20):
+            page.wait_for_timeout(750)
+            if "thanks" in (page.url or "").lower() or "/applied" in (page.url or ""):
+                return True
+            try:
+                body = _norm(page.locator("body").inner_text())
+            except Exception:  # noqa: BLE001
+                continue
+            if any(s in body for s in self.CONFIRM):
+                return True
+        return False
