@@ -1,0 +1,15 @@
+# Core
+openai>=1.40.0          # used as an OpenAI-compatible client pointed at Puter
+playwright>=1.45.0      # browser automation for filling Greenhouse forms
+httpx>=0.27.0           # Greenhouse public board API calls
+PyYAML>=6.0             # config files
+python-dotenv>=1.0.1    # load secrets from .env
+
+# Resume parsing
+pypdf>=4.2.0            # PDF resumes
+python-docx>=1.1.2      # .docx resumes
+openpyxl>=3.1.2         # writes the applications.xlsx log
+
+# Nice-to-haves
+tenacity>=8.5.0         # retry/backoff around network + LLM calls
+rich>=13.7.0            # readable console logging

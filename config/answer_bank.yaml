@@ -1,0 +1,490 @@
+# ============================================================================
+# ANSWER BANK — reusable answers for open-ended (free-text) application questions.
+#
+# The bot scores each free-text question against every entry's `keywords`, picks
+# the HIGHEST-scoring match, and fills its `answer` (with {company} and {role}
+# personalized per application). Multi-word phrases weigh more than single words,
+# so specific questions match the right entry and unrelated ones fall through.
+#
+#   - keywords: ["owned a p&l", "primary finance person", "p&l"]
+#     answer: "At {company} I'd bring ..."
+#
+# ⚠️ REVIEW THESE — they go on REAL applications. They're grounded in your
+# profile/résumé and written favorably-but-honestly; edit anything that
+# over/under-states your experience. Add more entries anytime.
+# ============================================================================
+
+# --- Owning a P&L / primary finance person --------------------------------
+- keywords: ["owned a p&l", "own a p&l", "owned p&l", "primary finance person",
+             "primary finance", "business unit", "product line", "scope and what drove",
+             "walk us through the scope", "p&l", "p and l"]
+  answer: >-
+    Yes. As the Financial Analysis & Modeling Manager at United Texas Bank I'm the
+    primary finance liaison for our lines of business — I own the driver-based P&L
+    forecasting models for both the consolidated Bank and each LOB and report directly
+    to the CFO, Chairman, and C-suite. I build the budgets and rolling forecasts, run
+    variance and root-cause analysis across revenue, expense, and credit metrics, and
+    translate the results into budget outlooks and strategic recommendations leadership
+    acts on. What drove success was tying every forecast to real operational drivers and
+    partnering closely with LOB heads, which lifted forecast accuracy and gave the Board
+    a decision-ready view of performance. I'd bring that same end-to-end P&L ownership
+    to {company}.
+
+# --- FP&A experience overview ---------------------------------------------
+- keywords: ["fp&a experience", "financial planning and analysis", "experience in fp&a",
+             "your fp&a", "fp&a background", "fpa experience"]
+  answer: >-
+    I have roughly four years of FP&A experience across banking and technology —
+    currently at United Texas Bank and previously at Bank of America. I own driver-based
+    forecasting and P&L models, the annual budget and rolling forecasts, and
+    variance/scenario/sensitivity analysis, and I partner with the CFO, C-suite, and
+    line-of-business leaders to turn model outputs into decisions. That work has surfaced
+    $10M in annual cost-saving opportunities, driven a 20% ROI uplift, and cut report-prep
+    time by 30%. I'm excited to bring it to the {role} role at {company}.
+
+# --- Forecasting ----------------------------------------------------------
+- keywords: ["forecasting experience", "forecast accuracy", "build forecasts",
+             "forecasting models", "experience forecasting", "your forecast", "forecasting process"]
+  answer: >-
+    Forecasting is the core of my work. At United Texas Bank I build driver-based and
+    A3-framework models that integrate macroeconomic indicators and LOB-specific KPIs to
+    project Bank and line-of-business P&L for annual budgets and rolling forecasts, and I
+    improved accuracy by identifying root-cause variances across revenue, expense, and
+    credit metrics. At Bank of America I designed integrated forecasting models combining
+    NetSuite and Smartsheet data that improved budget-planning accuracy by 12%. I'd apply
+    the same driver-based rigor at {company}.
+
+# --- Budgeting ------------------------------------------------------------
+- keywords: ["budgeting experience", "annual budget", "budget process", "budget planning",
+             "manage the budget", "budgeting and planning", "build the budget"]
+  answer: >-
+    I run full annual budgeting and rolling-forecast cycles. At United Texas Bank I build
+    driver-based budgets in Excel that fold in macroeconomic indicators and LOB KPIs,
+    reconcile projections to GAAP financials and regulatory submissions with Accounting
+    and Risk, and monitor budget-to-actual in real time through Power BI dashboards. At
+    Bank of America my forecasting models improved budget-planning accuracy by 12%. I'd
+    own the same disciplined budget process at {company}.
+
+# --- Variance analysis ----------------------------------------------------
+- keywords: ["variance analysis", "budget to actual", "budget-to-actual", "explain variances",
+             "variance commentary", "actual vs forecast", "variance"]
+  answer: >-
+    Variance analysis is a weekly discipline for me. I run budget-to-actual and
+    forecast-vs-actual analysis across revenue, expense, and credit metrics, isolate the
+    root-cause drivers rather than just the deltas, and write the variance commentary that
+    goes into monthly Board packages with KPI scorecards and waterfall charts. That
+    root-cause focus is what improved forecast accuracy at United Texas Bank, and I'd bring
+    the same clarity to {company}.
+
+# --- Financial modeling / build a model -----------------------------------
+- keywords: ["financial model you built", "a model you built", "describe a model",
+             "financial modeling experience", "model you've built", "build a financial model",
+             "complex model", "modeling experience"]
+  answer: >-
+    A model I'm proud of is the A3-framework, driver-based P&L forecasting model I built at
+    United Texas Bank: it integrates multi-variable revenue, expense, and credit drivers
+    plus macroeconomic indicators to forecast both the consolidated Bank and each
+    line-of-business, and it surfaces root-cause variances automatically for the Board
+    package. At Bank of America I built integrated forecasting models across NetSuite and
+    Smartsheet (advanced Excel, PivotTables, VBA) that improved budget accuracy 12% and ran
+    scenario/sensitivity analysis that identified $10M in annual cost savings. I'd build the
+    same decision-grade models at {company}.
+
+# --- Scenario & sensitivity analysis --------------------------------------
+- keywords: ["scenario analysis", "sensitivity analysis", "scenario and sensitivity",
+             "what-if analysis", "stress test", "scenario planning"]
+  answer: >-
+    I use scenario and sensitivity analysis to pressure-test plans before leadership
+    commits. At Bank of America I ran scenario/sensitivity analyses on P&L and balance
+    sheets that identified $10M in annual cost-saving opportunities, and at United Texas
+    Bank I support M&A and new-business evaluation with pro-forma models and
+    scenario/sensitivity tables. I'd use the same approach to give {company} a clear view of
+    risk and upside around its key decisions.
+
+# --- Why FP&A / why finance -----------------------------------------------
+- keywords: ["why fp&a", "why finance", "why do you want to work in finance", "drawn to finance",
+             "passion for finance", "why a career in finance", "interested in fp&a"]
+  answer: >-
+    I'm drawn to FP&A because it sits where the numbers meet the decisions — I get to build
+    the models, then sit with the CFO and business leaders and turn those outputs into real
+    strategy. The part I enjoy most is finding the driver behind a variance and watching that
+    insight change a budget or an investment call. {company}'s {role} role is exactly that
+    kind of end-to-end forecasting and decision-support ownership, which is why it appeals to
+    me.
+
+# --- Biggest achievement / impact -----------------------------------------
+- keywords: ["biggest achievement", "proudest", "greatest accomplishment", "most significant impact",
+             "achievement you", "accomplishment you're", "biggest impact", "most proud"]
+  answer: >-
+    The accomplishment I'm proudest of is the scenario and variance analysis at Bank of
+    America that identified $10M in annual cost-saving opportunities, paired with ROI work
+    that drove a 20% uplift in returns and SQL automation that cut report-prep time 30%. More
+    broadly, becoming the primary finance liaison to the CFO and C-suite at United Texas Bank
+    — owning the Bank and LOB forecasts the Board makes decisions on — is the impact I value
+    most. I'd aim to deliver that level of measurable impact at {company}.
+
+# --- Excel ----------------------------------------------------------------
+- keywords: ["excel skills", "excel experience", "advanced excel", "proficiency in excel",
+             "how strong is your excel", "excel modeling", "comfortable with excel"]
+  answer: >-
+    Excel is my strongest tool — advanced modeling, PivotTables, VLOOKUP/INDEX-MATCH, and VBA.
+    I build driver-based P&L and forecasting models, automated reporting, and
+    scenario/sensitivity tables in it daily, and at Bank of America VBA-driven automation and
+    ROI models drove a 20% returns uplift. I'd put that same Excel depth to work at {company}.
+
+# --- SQL ------------------------------------------------------------------
+- keywords: ["sql experience", "sql skills", "experience with sql", "comfortable with sql",
+             "write sql", "sql queries", "your sql"]
+  answer: >-
+    I'm comfortable in SQL (Oracle, MySQL, PostgreSQL). At Bank of America I optimized Oracle
+    SQL queries and automated reporting workflows that cut report-prep time 30% and
+    accelerated the close. I use SQL to pull and shape financial data for forecasting and
+    analysis, and I'd rely on it at {company} to work directly with the underlying data rather
+    than waiting on extracts.
+
+# --- Power BI / dashboards ------------------------------------------------
+- keywords: ["power bi", "powerbi", "dashboards", "data visualization", "build dashboards",
+             "reporting tools", "tableau", "visualization experience"]
+  answer: >-
+    I build executive dashboards in Power BI (and Tableau) — at United Texas Bank, real-time
+    budget-to-actual monitoring across LOBs with KPI scorecards, waterfall charts, and
+    variance commentary for the Board; at Bank of America, forecast-vs-actual and KPI tracking
+    that enabled real-time investment and compliance decisions. I focus on dashboards that
+    answer a decision, not just display data, and I'd bring that to {company}.
+
+# --- Python / automation --------------------------------------------------
+- keywords: ["python", "automation experience", "automate reporting", "programming",
+             "scripting", "pandas", "automate"]
+  answer: >-
+    I use Python (Pandas, NumPy) and VBA/SQL to automate financial data work and reporting — at
+    Bank of America, automated reporting workflows cut report-prep time 30%. I like removing
+    manual, repeatable steps so the team spends time on analysis instead of assembly, and I'd
+    look for those same automation wins at {company}.
+
+# --- Cross-functional / business partnering -------------------------------
+- keywords: ["cross-functional", "business partner", "work with stakeholders", "partner with",
+             "collaborate with", "stakeholder management", "work with non-finance",
+             "different teams", "business partnering"]
+  answer: >-
+    Finance only adds value when it's close to the business. At United Texas Bank I partner
+    with the CFO, C-suite, LOB heads, Accounting, and Risk to align projections with GAAP and
+    regulatory needs, and at Bank of America I worked with Marketing and FP&A to refine
+    attribution models that lifted lead-to-customer conversion 15%. I translate the numbers
+    into language each stakeholder can act on, and I'd be a true business partner to teams at
+    {company}.
+
+# --- Executive / Board communication --------------------------------------
+- keywords: ["present to executives", "board reporting", "c-suite", "senior leadership",
+             "communicate financial", "present financial results", "executive communication",
+             "report to leadership"]
+  answer: >-
+    I report directly to the CFO, Chairman, and C-suite at United Texas Bank, delivering
+    consolidated Bank and LOB performance updates, budget outlooks, and strategic
+    recommendations. I build monthly Board packages — KPI scorecards, waterfall charts,
+    variance commentary — that lead with the decision, not the data. I'd communicate with
+    leadership at {company} the same clear, recommendation-first way.
+
+# --- Strategic recommendation that drove a decision -----------------------
+- keywords: ["strategic recommendation", "drove a decision", "influenced a decision",
+             "recommendation that", "data-driven decision", "insight that changed",
+             "decision support"]
+  answer: >-
+    At United Texas Bank my forecasts and root-cause variance analysis directly shape the
+    budget outlooks and strategic recommendations the CFO and Board act on, and I support M&A
+    and new-business calls with pro-forma and ROI models. At Bank of America my
+    scenario/variance work pointed to $10M in cost-saving opportunities that informed real
+    spending decisions. I aim for analysis that ends in a recommendation, and I'd bring that
+    decision-support mindset to {company}.
+
+# --- Process improvement / efficiency -------------------------------------
+- keywords: ["process improvement", "improve a process", "efficiency", "streamline",
+             "made something more efficient", "automation that saved", "improved efficiency",
+             "reduced time"]
+  answer: >-
+    I look for the manual steps and remove them. At Bank of America I optimized Oracle SQL and
+    automated reporting workflows that cut report-prep time 30% and accelerated the financial
+    close, and I built Power BI dashboards that replaced static reporting with real-time
+    monitoring. Those efficiency gains freed the team to focus on analysis, and I'd hunt for
+    the same wins at {company}.
+
+# --- Tight deadline / pressure / close ------------------------------------
+- keywords: ["tight deadline", "under pressure", "competing priorities", "month-end close",
+             "manage multiple", "high-pressure", "deadline", "fast turnaround"]
+  answer: >-
+    Month-end close and Board cycles run on hard deadlines, so I prioritize ruthlessly,
+    automate the repeatable pieces, and keep stakeholders updated early rather than at the
+    wire. Building automated SQL/Excel reporting that cut prep time 30% is exactly how I
+    protect quality under time pressure. I'm comfortable juggling competing priorities and
+    would do so reliably at {company}.
+
+# --- Challenging / difficult project --------------------------------------
+- keywords: ["challenging project", "difficult project", "a hard problem", "toughest",
+             "challenge you faced", "difficult situation", "overcame a challenge"]
+  answer: >-
+    One of the more challenging builds was the A3-framework, multi-driver P&L model at United
+    Texas Bank — reconciling LOB drivers, macro indicators, and credit metrics into one
+    forecast the CFO and Board could trust. The hard part was earning agreement across LOB
+    heads, Accounting, and Risk on the assumptions; I worked through it by grounding every
+    driver in operational data and walking each group through the logic. The result improved
+    forecast accuracy and became the Board's standard view. I'd take the same patient,
+    evidence-based approach to hard problems at {company}.
+
+# --- Mistake / failure & lesson -------------------------------------------
+- keywords: ["a mistake", "a failure", "learned from a failure", "something went wrong",
+             "time you failed", "lesson learned", "what would you do differently"]
+  answer: >-
+    Early on I delivered a forecast that leaned too heavily on a single optimistic assumption,
+    and the actuals came in off. The lesson stuck: now I build scenario and sensitivity ranges
+    into every model and tie assumptions to operational drivers, so leadership sees the range
+    of outcomes rather than one point estimate. It's made my forecasts far more credible, and
+    it's the discipline I'd bring to {company}.
+
+# --- Strengths ------------------------------------------------------------
+- keywords: ["greatest strength", "your strengths", "what are your strengths", "biggest strength",
+             "strongest skill", "core strength"]
+  answer: >-
+    My core strength is turning complex financial data into clear, decision-ready
+    recommendations — pairing strong modeling and technical skills (advanced Excel/VBA, SQL,
+    Power BI, Python) with the business sense to know which number matters to leadership. I'm
+    also fast at automating manual work, which is how I've consistently cut reporting time and
+    freed up analysis. I'd apply both at {company}.
+
+# --- Weakness / area to improve -------------------------------------------
+- keywords: ["greatest weakness", "your weakness", "area to improve", "area of improvement",
+             "development area", "work on improving", "biggest weakness"]
+  answer: >-
+    I tend to over-engineer models for completeness, which can cost time on a tight deadline.
+    I've learned to start with the decision the model needs to support and build to that first,
+    then add depth only where it changes the answer. It's made me both faster and more
+    decision-focused, and it's something I keep actively in check.
+
+# --- Career goals / 5 years -----------------------------------------------
+- keywords: ["career goals", "five years", "5 years", "where do you see yourself", "long-term goals",
+             "career aspirations", "professional goals"]
+  answer: >-
+    I want to keep growing as an FP&A and strategic-finance leader — owning forecasting and
+    decision support end-to-end and eventually leading a finance team that's a true partner to
+    the business. The {role} role at {company} is a strong step on that path: real ownership of
+    models and a seat in the decisions they drive. Longer term I'd like to deepen into
+    strategic finance and people leadership.
+
+# --- Why leaving / looking ------------------------------------------------
+- keywords: ["why are you leaving", "why looking", "reason for leaving", "looking for a new role",
+             "why a change", "seeking a new", "leaving your current"]
+  answer: >-
+    I've grown a lot in my current role, and I'm looking for a place where I can own forecasting
+    and decision support end-to-end and have broader impact on the business. {company}'s {role}
+    role offers exactly that scope and a team I'd learn from, which is what's drawing me to make
+    the move.
+
+# --- Salary expectations (free-text) --------------------------------------
+- keywords: ["salary expectation", "compensation expectation", "expected salary", "desired compensation",
+             "salary requirement", "pay expectation", "compensation requirement"]
+  answer: >-
+    My expectations are open and negotiable — I'm focused on the right role and team fit, and
+    I'm confident we can align on a package that reflects the market and the value I'd bring. I'm
+    happy to discuss specifics once I understand the full scope and total compensation at
+    {company}.
+
+# --- Availability / start date (free-text) --------------------------------
+- keywords: ["when can you start", "availability to start", "earliest start", "notice period",
+             "how soon can you", "start date", "available to begin"]
+  answer: >-
+    I can start about two weeks after an offer, allowing for a standard transition from my
+    current role. I'm flexible on timing to fit {company}'s needs.
+
+# --- M&A / pro forma / new business ---------------------------------------
+- keywords: ["m&a", "mergers and acquisitions", "pro forma", "new business evaluation",
+             "deal analysis", "acquisition analysis", "investment analysis"]
+  answer: >-
+    At United Texas Bank I support M&A and new-business evaluation with pro-forma models, ROI
+    analysis, and scenario/sensitivity tables, and at Bank of America my ROI analysis of product
+    and marketing initiatives drove a 20% returns uplift. I'm comfortable building the case for
+    a deal or initiative from the numbers up, and I'd do the same at {company}.
+
+# --- KPIs / metrics -------------------------------------------------------
+- keywords: ["kpis you track", "key metrics", "metrics you", "kpi", "which metrics", "track performance"]
+  answer: >-
+    I track the drivers that move the P&L — revenue and expense by line of business, margin,
+    budget-to-actual variance, forecast accuracy, ROI, and the credit metrics relevant to the
+    Bank — and surface them in KPI scorecards and Power BI dashboards for real-time monitoring.
+    I'd tailor the metric set to {company}'s model, focusing on the few that actually drive
+    decisions.
+
+# --- Storytelling with data -----------------------------------------------
+- keywords: ["tell a story with data", "communicate insights", "translate data", "data storytelling",
+             "make data accessible", "explain complex financial", "insights to non-financial"]
+  answer: >-
+    I see my job as turning the model into a decision. I lead with the recommendation and the
+    one or two drivers behind it, use waterfall charts and variance commentary to make the "why"
+    obvious, and tailor the depth to the audience — CFO and Board versus an LOB head. That's how
+    my Board packages at United Texas Bank land, and how I'd communicate at {company}.
+
+# --- Translate financial data / variance for a non-finance stakeholder (STAR) ---
+- keywords: ["translate complex financial", "complex financial data", "budget variance into",
+             "actionable insights", "non-finance stakeholder", "non finance stakeholder",
+             "adapt your communication", "insights for a non", "actionable insights for",
+             "time when you had to translate", "clear actionable insights"]
+  answer: >-
+    In a prior role I had to explain a budget variance to a non-finance stakeholder who was
+    focused on delivery rather than the accounting details. The variance was driven by
+    higher-than-planned spend in one area, but instead of walking through the full ledger I
+    framed it around the business impact: what happened, why it happened, and what action we
+    should take next. I adapted my communication by keeping it simple and decision-oriented — I
+    started with the conclusion, translated the variance into plain language and actual dollars,
+    and tied it to the stakeholder's priorities like timing, resourcing, and operational
+    tradeoffs, with a short visual showing the gap versus plan, the drivers behind it, and the
+    recommended next step. The result was a clearer discussion and faster alignment on the
+    response rather than a debate about the numbers — the stakeholder understood the issue, made
+    a decision, and stayed focused on the business outcome.
+
+# --- ERP / systems --------------------------------------------------------
+- keywords: ["erp", "sap experience", "netsuite", "systems experience", "which systems",
+             "financial systems", "planning systems", "anaplan", "pigment"]
+  answer: >-
+    I've worked across ERP and finance systems — SAP and Power BI at United Texas Bank, and
+    NetSuite plus Smartsheet at Bank of America, alongside Excel/VBA, SQL (Oracle/MySQL/
+    PostgreSQL), Tableau, Snowflake, and Python. I haven't used Anaplan or Pigment directly but
+    I ramp quickly on new planning tools given my modeling background, and I'd be productive on
+    {company}'s stack fast.
+
+# --- ASC 606 / 740 / GAAP / compliance ------------------------------------
+- keywords: ["asc 606", "asc 740", "gaap", "revenue recognition", "technical accounting",
+             "compliance experience", "regulatory"]
+  answer: >-
+    I've supported ASC 606 and 740 compliance and long-term capital planning at Bank of America,
+    and at United Texas Bank I align projections with GAAP financials and regulatory submissions
+    in partnership with Accounting and Risk. I'm comfortable keeping forecasting and reporting
+    consistent with the accounting and regulatory framework, which I'd carry into {company}.
+
+# --- Credit / risk analysis -----------------------------------------------
+- keywords: ["credit analysis", "credit risk", "risk analysis", "risk modeling", "portfolio risk",
+             "credit metrics"]
+  answer: >-
+    Coming from banking, credit and risk are part of my analysis. At United Texas Bank my
+    forecasts span revenue, expense, and credit metrics, and I partner with Risk to reconcile
+    projections to regulatory submissions; my background also covers credit-risk modeling,
+    portfolio risk, and fixed-income/derivatives valuation. I'd bring that risk lens to financial
+    analysis at {company}.
+
+# --- Cost savings ---------------------------------------------------------
+- keywords: ["cost savings", "cost reduction", "reduced costs", "cost optimization",
+             "saved money", "efficiency savings", "cost-saving"]
+  answer: >-
+    At Bank of America my variance, scenario, and sensitivity analysis on P&L and balance sheets
+    identified $10M in annual cost-saving opportunities, and process automation cut report-prep
+    time 30%. I look for cost and efficiency opportunities as a standard part of the analysis,
+    and I'd surface them at {company} too.
+
+# --- ROI analysis ---------------------------------------------------------
+- keywords: ["roi analysis", "return on investment", "roi", "measure returns", "investment return"]
+  answer: >-
+    At Bank of America I ran ROI analysis on marketing and product initiatives using advanced
+    Excel (PivotTables, VLOOKUP, VBA), driving a 20% uplift in returns, and I support
+    new-business ROI cases at United Texas Bank. I'm comfortable building the ROI story from the
+    drivers up and pressure-testing it with scenarios, which I'd apply at {company}.
+
+# --- What makes you a fit / strong candidate ------------------------------
+- keywords: ["makes you a good fit", "strong candidate", "why are you a good fit",
+             "what makes you qualified", "right person for this role", "good match for this",
+             "why should we consider"]
+  answer: >-
+    I'm a strong fit because I do exactly what this role needs: own driver-based forecasting and
+    P&L models, run the budget and variance analysis, and partner with leadership to turn the
+    numbers into decisions — backed by real impact ($10M in identified savings, 20% ROI uplift,
+    30% faster reporting). I pair that with deep technical skills (Excel/VBA, SQL, Power BI,
+    Python) and an M.S. in Finance from UT Dallas. I'd add value to {company} quickly.
+
+# --- Tell us about yourself -----------------------------------------------
+- keywords: ["tell us about yourself", "tell me about yourself", "introduce yourself",
+             "about yourself", "your background"]
+  answer: >-
+    I'm a financial analyst with about four years in FP&A across banking and technology. At United
+    Texas Bank I'm the primary finance liaison to the CFO and C-suite, owning driver-based Bank
+    and LOB P&L forecasts, budgets, and Board reporting; before that at Bank of America I drove a
+    20% ROI uplift and identified $10M in cost savings. I'm strong technically — advanced
+    Excel/VBA, SQL, Power BI, Python — and hold an M.S. in Finance from UT Dallas. I'm looking to
+    own forecasting and decision support end-to-end, which is what drew me to {company}.
+
+# --- Why we should hire you -----------------------------------------------
+- keywords: ["why should we hire you", "why hire you", "convince us", "why you over",
+             "what sets you apart", "stand out"]
+  answer: >-
+    Because I deliver decisions, not just reports. I own forecasting, budgeting, and variance
+    analysis end-to-end, communicate recommendation-first to the CFO and Board, and have a track
+    record of measurable impact — $10M in identified savings, a 20% ROI uplift, 30% faster
+    reporting. With strong modeling and technical depth and a finance master's, I'd ramp fast and
+    add value to {company} early.
+
+# --- Describe relevant experience -----------------------------------------
+- keywords: ["experience relevant to this role", "relevant experience", "experience that qualifies",
+             "how does your experience", "experience makes you", "applicable experience"]
+  answer: >-
+    My experience maps directly to this role. I own driver-based P&L and forecasting models, the
+    annual budget and rolling forecasts, and variance/scenario/sensitivity analysis at United Texas
+    Bank, partnering with the CFO and LOB leaders; at Bank of America I drove ROI and cost-saving
+    analysis and automated reporting. That's the same forecasting, modeling, and decision-support
+    work the {role} role at {company} calls for.
+
+# --- Leadership / mentoring -----------------------------------------------
+- keywords: ["leadership experience", "led a team", "mentored", "manage people", "leadership style",
+             "lead others", "managing a team"]
+  answer: >-
+    As a Manager I lead the financial analysis and modeling work end-to-end and act as the finance
+    partner across lines of business, which means setting the standards for our forecasts and
+    bringing LOB heads, Accounting, and Risk to agreement on assumptions. I lead by grounding
+    decisions in evidence and making the analysis easy for others to act on, and I'd bring that
+    collaborative leadership to {company}.
+
+# --- Handling ambiguity / incomplete data ---------------------------------
+- keywords: ["ambiguity", "incomplete data", "limited information", "uncertainty", "imperfect data",
+             "messy data", "without all the information"]
+  answer: >-
+    Forecasting always involves uncertainty, so I'm comfortable acting on incomplete data — I make
+    assumptions explicit, build scenario and sensitivity ranges around them, and tighten the model
+    as better data arrives. That approach keeps decisions moving without overstating precision, and
+    it's how I'd handle ambiguity at {company}.
+
+# --- Continuous learning --------------------------------------------------
+- keywords: ["stay current", "continuous learning", "keep your skills", "professional development",
+             "how do you learn", "stay up to date"]
+  answer: >-
+    I keep sharpening both the finance and the technical sides — I've earned the FMVA, Bloomberg
+    Market Concepts, and Power BI certifications, and I regularly pick up tools like Python, SQL,
+    and new BI platforms to stay efficient. I learn fastest by building, so I look for chances to
+    apply new skills to real models, and I'd keep growing at {company}.
+
+# --- Anything else / additional info --------------------------------------
+- keywords: ["anything else", "additional information", "anything you'd like us to know",
+             "additional comments", "is there anything else", "other information"]
+  answer: >-
+    Just that I'm genuinely excited about the {role} role at {company}. I bring proven FP&A
+    ownership — forecasting, budgeting, modeling, and decision support — with measurable impact and
+    strong technical skills, and I'm confident I'd contribute quickly. Thank you for considering my
+    application.
+
+# --- Working style: independent vs team -----------------------------------
+- keywords: ["work independently", "work in a team", "independently or", "team player",
+             "prefer to work", "collaborative or independent"]
+  answer: >-
+    I'm comfortable both ways. I own and drive the modeling work independently, but the value comes
+    from partnering — with the CFO, LOB heads, Accounting, and Risk — to align on assumptions and
+    turn analysis into decisions. I'd bring that mix of self-direction and collaboration to
+    {company}.
+
+# --- Fast-paced / adaptability --------------------------------------------
+- keywords: ["fast-paced", "adapt to change", "thrive in a fast", "changing priorities",
+             "comfortable with change", "dynamic environment", "ambiguous environment"]
+  answer: >-
+    I work well in fast-paced settings — banking close cycles and Board timelines move quickly, and
+    I keep up by automating the repeatable work and prioritizing the analysis that drives the next
+    decision. I adapt quickly to new tools and changing priorities, which I'd bring to {company}.
+
+# --- Large datasets / data quality ----------------------------------------
+- keywords: ["large datasets", "big data", "data quality", "work with large amounts of data",
+             "data integrity", "handle large volumes"]
+  answer: >-
+    I work with large financial datasets using SQL, Python (Pandas/NumPy), Snowflake, and Power BI,
+    and I build validation and reconciliation into the pipeline so the numbers tie to GAAP and the
+    source systems. Clean, trustworthy data is the foundation of a credible forecast, and I'd hold
+    that standard at {company}.
