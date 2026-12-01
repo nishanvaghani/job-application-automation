@@ -16,6 +16,11 @@ config/learned_answers.json
 # (comments MUST be on their own line — inline comments break the pattern)
 config/profile.yaml
 config/pending_questions.json
+config/review_queue.json
+config/semantic_match_log.json
+config/visa_timeline.json
+config/answer_bank.yaml
+config/skipped_review.json
 config/.dead_*.txt
 backups/
 *.pdf
