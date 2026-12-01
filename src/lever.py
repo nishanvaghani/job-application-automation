@@ -23,6 +23,7 @@ class LeverApplier(GreenhouseApplier):
 
     def _run(self, page: Page, job: Job) -> tuple[str, str]:
         self._uncertain = []
+        self._tick("loading application form…")
         resp = page.goto(job.form_url, wait_until="domcontentloaded", timeout=45000)
         if resp and resp.status >= 400:
             return "skipped_unavailable", f"form returned HTTP {resp.status}"
@@ -33,17 +34,28 @@ class LeverApplier(GreenhouseApplier):
             return "skipped_no_form", "no Lever application form on page"
         page.wait_for_timeout(600)
 
+        self._tick("uploading resume/cover letter…")
         self._upload_resume(page)
+        self._upload_cover_letter(page)
         page.wait_for_timeout(1500)  # Lever parses the résumé and may autofill
+        self._tick("filling out the form…")
         filled, asked = self._fill_lever(page, job)
+        self._tick(f"filled {filled} field(s), {asked} via AI — reviewing before submit…")
 
         shot = self.shots / f"{job.company}_{job.job_id}.png"
         page.screenshot(path=str(shot), full_page=True)
         detail = f"filled={filled} llm_answered={asked} shot={shot.name} [lever]"
+        self._flag_if_uncertain(shot, job)
+
+        # Never auto-submit on a guessed answer — see apply.py's _run for why.
+        if self._uncertain:
+            self._pause_for_guess_review(page)
+            return "dry_run", detail + (f" ({len(self._uncertain)} guessed answer(s) "
+                                        "— held for review, not auto-submitted)")
 
         if not self._auto_submit():
             return "dry_run", detail + " (auto_submit off)"
-        self._review_pause(page)
+        self._tick("submitting…")
         if self._submit_lever(page):
             return "submitted", detail
         fail = self.shots / f"{job.company}_{job.job_id}_submit_failed.png"
@@ -150,16 +162,6 @@ class LeverApplier(GreenhouseApplier):
             return False
 
     # ------------------------------------------------------------------ submit
-    def _review_pause(self, page: Page) -> None:
-        if self._uncertain and not self.cfg.headless:
-            secs = int(self.cfg.settings.get("review_pause_seconds", 45))
-            if secs > 0:
-                print(f"  ⏸  {len(self._uncertain)} guessed answer(s) — review in browser:")
-                for u in self._uncertain[:8]:
-                    print(f"      ? {u}")
-                print(f"      Submitting in {secs}s…")
-                page.wait_for_timeout(secs * 1000)
-
     def _submit_lever(self, page: Page) -> bool:
         btn = page.locator(
             "button:has-text('Submit application'), button:has-text('Submit Application'), "

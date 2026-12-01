@@ -1,0 +1,54 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Autojob Fill Assistant</title>
+<style>
+  body { font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; width: 300px; margin: 0; padding: 12px; color: #1a1a1a; }
+  h1 { font-size: 14px; margin: 0 0 10px; }
+  label { display: block; font-weight: 600; margin: 8px 0 3px; }
+  input[type="text"] { width: 100%; box-sizing: border-box; padding: 5px 7px; border: 1px solid #ccc; border-radius: 5px; font-size: 13px; }
+  button { width: 100%; padding: 8px; margin-top: 10px; border: none; border-radius: 6px; background: #2563eb; color: #fff; font-size: 13px; font-weight: 600; cursor: pointer; }
+  button:disabled { background: #9db4e8; cursor: default; }
+  #status { font-size: 12px; margin-top: 6px; }
+  #status.ok { color: #15803d; }
+  #status.err { color: #b91c1c; }
+  #result { font-size: 12px; margin-top: 10px; padding: 8px; border-radius: 6px; background: #f3f4f6; display: none; }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; font-size: 12px; color: #555; }
+  .settings-row { margin-top: 6px; }
+  .note { font-size: 11px; color: #777; margin-top: 4px; }
+</style>
+</head>
+<body>
+  <h1>Autojob Fill Assistant</h1>
+  <div id="status">checking…</div>
+
+  <label for="company">Company</label>
+  <input type="text" id="company" placeholder="e.g. Acme Inc" />
+
+  <label for="jobTitle">Job title</label>
+  <input type="text" id="jobTitle" placeholder="e.g. Software Engineer" />
+
+  <button id="fillBtn">Fill this page</button>
+  <div class="note">Fills the form and stops — nothing is submitted for you. Review guessed (outlined) fields before you click Submit yourself.</div>
+
+  <div id="result"></div>
+
+  <details>
+    <summary>Settings</summary>
+    <div class="settings-row">
+      <label for="port">Dashboard port</label>
+      <input type="text" id="port" placeholder="8000" />
+    </div>
+    <div class="settings-row">
+      <label for="token">Extension token</label>
+      <input type="text" id="token" placeholder="paste from the dashboard's terminal output" />
+    </div>
+    <button id="saveSettings">Save</button>
+    <div class="note">Run <code>python -m src.main --dashboard</code> first — it prints a one-time token to paste here.</div>
+  </details>
+
+  <script src="popup.js"></script>
+</body>
+</html>

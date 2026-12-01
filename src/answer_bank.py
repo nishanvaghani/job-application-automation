@@ -15,6 +15,7 @@ Entries live in config/answer_bank.yaml:
 """
 from __future__ import annotations
 
+import hashlib
 import re
 from pathlib import Path
 
@@ -77,3 +78,74 @@ class AnswerBank:
     def __len__(self) -> int:
         self._load()
         return len(self.entries)
+
+    # -------------------------------------------------- dashboard view / edit
+    def _key(self, keywords: list[str]) -> str:
+        """Stable id for an entry, keyed on its (normalized) keywords — survives
+        answer edits so the dashboard can edit the same row repeatedly."""
+        raw = "|".join(_norm(k) for k in keywords)
+        return "bank:" + hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
+
+    def _raw(self) -> list:
+        """The raw YAML entries (original keywords + answer), not normalized."""
+        try:
+            data = yaml.safe_load(self.path.read_text(encoding="utf-8")) or []
+            return data if isinstance(data, list) else []
+        except Exception:  # noqa: BLE001
+            return []
+
+    @staticmethod
+    def _kws(e: dict) -> list[str]:
+        return [str(k).strip() for k in (e.get("keywords") or []) if str(k).strip()]
+
+    def all(self) -> list[dict]:
+        """Every bank Q&A for the dashboard's Saved-answers view."""
+        out = []
+        for e in self._raw():
+            if not isinstance(e, dict):
+                continue
+            kws, ans = self._kws(e), str(e.get("answer") or "").strip()
+            if kws and ans:
+                out.append({"match": self._key(kws), "source": "bank",
+                            "keywords": kws, "question": "; ".join(kws), "answer": ans})
+        return out
+
+    def update(self, match: str, answer: str) -> bool:
+        raw, changed = self._raw(), False
+        for e in raw:
+            if isinstance(e, dict) and self._kws(e) and self._key(self._kws(e)) == match:
+                e["answer"] = (answer or "").strip(); changed = True; break
+        if changed:
+            self._save_raw(raw)
+        return changed
+
+    def delete(self, match: str) -> bool:
+        raw, keep, removed = self._raw(), [], False
+        for e in raw:
+            if (not removed and isinstance(e, dict) and self._kws(e)
+                    and self._key(self._kws(e)) == match):
+                removed = True; continue
+            keep.append(e)
+        if removed:
+            self._save_raw(keep)
+        return removed
+
+    def _header(self) -> str:
+        """Leading comment block (the REVIEW warning etc.), preserved across writes."""
+        try:
+            lines = self.path.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return ""
+        head = []
+        for ln in lines:
+            s = ln.strip()
+            if s.startswith("-") or (s and not s.startswith("#")):
+                break
+            head.append(ln)
+        return "\n".join(head).rstrip()
+
+    def _save_raw(self, entries: list) -> None:
+        body = yaml.safe_dump(entries, allow_unicode=True, sort_keys=False, width=88)
+        header = self._header()
+        self.path.write_text((header + "\n\n" if header else "") + body, encoding="utf-8")
+        self._mtime = 0.0   # force a reload of the normalized match cache

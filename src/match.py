@@ -12,40 +12,40 @@ import re
 
 from .discover import Job, age_hours
 
-# Target finance roles, highest-fit first. Best single match sets the base score.
+# Target software-engineering roles, highest-fit first. Best single match sets the base score.
 _ROLE_WEIGHTS: list[tuple[tuple[str, ...], int]] = [
-    (("financial planning and analysis", "fp&a", "fp & a", "fpa"), 60),
-    (("financial analyst", "finance analyst"), 58),
-    (("strategic finance", "finance & strategy", "finance and strategy"), 54),
-    (("fp&a analyst", "fp&a manager", "planning analyst", "budget analyst",
-      "revenue analyst"), 56),
-    (("corporate finance",), 50),
-    (("financial modeling", "financial modelling"), 48),
-    (("financial planning",), 46),
-    (("financial reporting", "finance business partner", "finance partner"), 42),
-    (("finance manager", "finance associate", "finance lead"), 40),
-    (("treasury",), 38),
-    (("financial operations", "finance operations", "fp&a"), 40),
-    (("financial", "finance"), 22),   # generic finance fallback
+    (("full-stack engineer", "full stack engineer", "full-stack developer",
+      "full stack developer"), 60),
+    (("software engineer", "software developer"), 58),
+    (("backend engineer", "backend developer", "back-end engineer", "back-end developer"), 56),
+    (("distributed systems engineer", "platform engineer", "systems engineer"), 54),
+    (("java developer", "java engineer"), 52),
+    (("cloud engineer", "devops engineer", "site reliability engineer", "sre"), 46),
+    (("software analyst",), 44),
+    (("application developer", "web developer"), 40),
+    (("software", "engineer", "developer"), 22),   # generic software fallback
 ]
 
 # Skills/tools from the candidate's resume. Each hit (title or description) adds.
-_SKILLS = ("forecasting", "forecast", "budgeting", "budget", "variance", "scenario",
-    "sensitivity", "modeling", "modelling", "valuation", "p&l", "pnl", "roi",
-    "excel", "vba", "sql", "power bi", "powerbi", "tableau", "python", "snowflake",
-    "netsuite", "sap", "erp", "gaap", "asc 606", "asc 740", "dashboard", "kpi",
-    "pro forma", "m&a", "capital", "revenue", "cost", "margin", "ebitda", "audit",
-    "reporting", "planning", "analytics", "decision support", "stakeholder")
+_SKILLS = ("java", "spring boot", "spring", "hibernate", "microservices", "rest api",
+    "rest", "api", "kafka", "node.js", "nodejs", "react", "angular", "redux",
+    "mysql", "postgresql", "postgres", "mongodb", "redis", "nosql", "sql",
+    "aws", "ec2", "s3", "rds", "lambda", "eks", "kubernetes", "docker",
+    "jenkins", "github actions", "ci/cd", "cicd", "git", "junit", "mockito",
+    "selenium", "tdd", "agile", "scrum", "solid", "clean code", "system design",
+    "distributed systems", "python", "typescript", "javascript", "scalability",
+    "performance", "observability", "caching")
 
-# Seniority fit for ~4 yrs experience (Analyst/Senior/Manager sweet spot).
-_SENIORITY = {"analyst": 8, "associate": 6, "senior": 5, "sr.": 5, "manager": 5,
-    "specialist": 4, "ii": 3, "iii": 2, "lead": 2, "principal": -6, "staff": -2,
-    "chief": -10, "svp": -12, "evp": -12}
+# Seniority fit for 5+ yrs experience (mid/senior sweet spot).
+_SENIORITY = {"senior": 6, "sr.": 6, "ii": 5, "iii": 4, "ii/iii": 5, "mid": 4,
+    "lead": 2, "staff": 1, "principal": -2, "junior": -6, "intern": -20,
+    "entry": -12, "manager": -6, "director": -12, "vp": -12}
 
-# Role types that share a finance word but aren't finance-analyst jobs.
-_NEGATIVE = ("engineer", "developer", "software", "data scientist", "scientist",
-    "account executive", "account manager", "sales", "designer", "marketing",
-    "recruit", "counsel", "attorney", "customer success", "support", "solutions",
+# Role types that share a software word but aren't software-engineer jobs.
+_NEGATIVE = ("financial analyst", "fp&a", "accountant", "sales engineer", "sales",
+    "account executive", "account manager", "designer", "data scientist",
+    "data analyst", "business analyst", "recruit", "counsel", "attorney",
+    "customer success", "support", "solutions consultant", "marketing",
     "product manager", "program manager", "partnerships")
 
 
@@ -61,9 +61,9 @@ def score_match(job: Job, profile: dict | None = None) -> int:
         if any(t in title for t in terms):
             base = w
             break
-    if base == 0 and any(t in desc for t in ("fp&a", "financial analyst",
-                                             "financial planning and analysis")):
-        base = 30  # finance role evident only from the description
+    if base == 0 and any(t in desc for t in ("software engineer", "backend developer",
+                                             "full-stack developer", "microservices")):
+        base = 30  # software-engineering role evident only from the description
 
     skill_title = sum(3 for s in _SKILLS if s in title)
     skill_desc = min(sum(1 for s in _SKILLS if s in desc), 18)  # cap description bonus

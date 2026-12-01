@@ -201,11 +201,25 @@ class EmailCodeFetcher:
     @staticmethod
     def _rank(rows: list[tuple], limit: int) -> list[str]:
         """rows = (epoch_ms, code, company_matched, after_click). Rank:
-        company-matched & after-click → after-click → company-matched → rest,
-        each newest first. Dedupe codes, preserve order."""
+        company-matched & after-click → company-matched → after-click → rest,
+        each newest first. Dedupe codes, preserve order.
+
+        Company match dominates freshness, not the other way around: a code
+        for the WRONG company can never work no matter how fresh it is, while
+        a same-company code is still worth trying even if its timestamp missed
+        the after-click freshness cutoff. The previous ordering (freshness
+        before company match) meant that with several applications to
+        different companies in flight at once — a normal state under
+        apply_concurrency > 1 — each one's candidate list got polluted with
+        OTHER companies' fresher codes ranked ahead of its own correct one,
+        wasting a full _click_when_enabled timeout (~12s) per wrong guess
+        before ever reaching the right code (confirmed live: two concurrent
+        applications, to IonQ and Langan Engineering, were handed the exact
+        same 6-code candidate list, just reordered — neither's own code was
+        tried first)."""
         def key(r):
             ts, _code, comp_ok, after = r
-            tier = 0 if (comp_ok and after) else 1 if after else 2 if comp_ok else 3
+            tier = 0 if (comp_ok and after) else 1 if comp_ok else 2 if after else 3
             return (tier, -ts)
         out, seen = [], set()
         for _ts, code, _c, _a in sorted(rows, key=key):

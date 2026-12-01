@@ -38,6 +38,7 @@ class Job:
     updated_at: datetime | None = None
     apply_url: str = ""               # canonical ATS-hosted application form
     ats: str = "greenhouse"           # greenhouse | lever | ashby — picks the filler
+    source: str = "boards"            # boards | mygreenhouse — where the job was found
 
     @property
     def key(self) -> str:
@@ -85,7 +86,7 @@ _US_SIGNALS = ("remote", "united states", "usa", "u.s.", "u.s ", "u.s,", "americ
     "anywhere", "nationwide", "hybrid", "wfh", "us-", "us remote", "remote us",
     "nyc", "sfo", "sfbay", "bay area", "atx", "pdx", "dfw", "lax", " chi", "chi,",
     " sea", "sea,", " sf", "sf,", " bos", "bos,") + _US_STATES + _US_CITIES
-# Clearly-foreign markers -> drop (Kevin needs US work authorization, no sponsorship).
+# Clearly-foreign markers -> drop (Nishan needs US work authorization, no sponsorship).
 _FOREIGN = ("india", "bengaluru", "bangalore", "mumbai", "delhi", "hyderabad", "pune",
     "chennai", "gurgaon", "noida", "london", "dublin", "ireland", "united kingdom",
     " uk", "uk)", "u.k", "england", "scotland", "manchester", "canada", "toronto",
@@ -102,19 +103,104 @@ _FOREIGN = ("india", "bengaluru", "bangalore", "mumbai", "delhi", "hyderabad", "
     "south africa", "nigeria", "kenya", "egypt", "cairo", "colombia", "argentina")
 
 
+# All 50 states + DC/PR (full names are unambiguous US signals).
+_US_STATES = ("alabama", "alaska", "arizona", "arkansas", "california", "colorado",
+    "connecticut", "delaware", "florida", "georgia", "hawaii", "idaho", "illinois",
+    "indiana", "iowa", "kansas", "kentucky", "louisiana", "maine", "maryland",
+    "massachusetts", "michigan", "minnesota", "mississippi", "missouri", "montana",
+    "nebraska", "nevada", "new hampshire", "new jersey", "new mexico", "new york",
+    "north carolina", "north dakota", "ohio", "oklahoma", "oregon", "pennsylvania",
+    "rhode island", "south carolina", "south dakota", "tennessee", "texas", "utah",
+    "vermont", "virginia", "washington", "west virginia", "wisconsin", "wyoming",
+    "district of columbia", "puerto rico")
+# 2-letter codes matched ONLY as ", xx" + a WORD BOUNDARY, so ", ca" hits
+# "Dallas, CA" but NOT "Toronto, Canada", and ", in"/", me" don't catch India/Mexico.
+_US_ABBR_RE = re.compile(r",\s*(" + "|".join((
+    "al", "ak", "az", "ar", "ca", "co", "ct", "de", "fl", "ga", "hi", "id", "il", "in",
+    "ia", "ks", "ky", "la", "me", "md", "ma", "mi", "mn", "ms", "mo", "mt", "ne", "nv",
+    "nh", "nj", "nm", "ny", "nc", "nd", "oh", "ok", "or", "pa", "ri", "sc", "sd", "tn",
+    "tx", "ut", "vt", "va", "wa", "wv", "wi", "wy", "dc", "pr")) + r")\b")
+_US_STRONG = ("united states", "u.s.a", " usa", "usa,", " u.s.", " us,", ", us", " us ",
+    "(us)", "remote us", "us remote", "remote - us", "remote-us", "us only")
+# Extend the foreign list with countries / regions / unambiguously-foreign cities.
+_FOREIGN = _FOREIGN + (
+    # "Georgia" alone is ambiguous (US state vs. the country) and stays in
+    # _US_STATES for that reason — disambiguate via the country's capital
+    # instead, so "Tbilisi, Georgia" doesn't slip past as a US state match.
+    "tbilisi",
+    "canada", "ontario", "quebec", "toronto", "montreal", "ottawa", "calgary",
+    "vancouver", "edmonton", "winnipeg", "mexico", "guadalajara", "monterrey",
+    "brazil", "brasil", "são paulo", "sao paulo", "argentina", "buenos aires",
+    "colombia", "bogota", "bogotá", "chile", "santiago", "peru", "lima", "costa rica",
+    "england", "scotland", "wales", "manchester", "edinburgh", "glasgow", "france",
+    "paris", "lyon", "germany", "berlin", "munich", "münchen", "frankfurt", "hamburg",
+    "spain", "madrid", "barcelona", "portugal", "lisbon", "lisboa", "porto", "italy",
+    "rome", "milan", "milano", "netherlands", "amsterdam", "rotterdam", "belgium",
+    "brussels", "switzerland", "zurich", "zürich", "geneva", "austria", "vienna",
+    "poland", "warsaw", "krakow", "kraków", "czech", "prague", "romania", "bucharest",
+    "hungary", "budapest", "greece", "athens", "sweden", "stockholm", "norway", "oslo",
+    "denmark", "copenhagen", "finland", "helsinki", "estonia", "turkey", "istanbul",
+    "israel", "tel aviv", "jerusalem", "uae", "united arab emirates", "dubai",
+    "abu dhabi", "saudi", "riyadh", "qatar", "doha", "egypt", "cairo", "nigeria",
+    "lagos", "kenya", "nairobi", "south africa", "johannesburg", "cape town", "japan",
+    "tokyo", "osaka", "south korea", "seoul", "china", "beijing", "shanghai", "shenzhen",
+    "guangzhou", "hong kong", "taiwan", "taipei", "singapore", "thailand", "bangkok",
+    "vietnam", "hanoi", "ho chi minh", "philippines", "manila", "indonesia", "jakarta",
+    "malaysia", "kuala lumpur", "australia", "sydney", "melbourne", "brisbane", "perth",
+    "new zealand", "auckland", "pakistan", "karachi", "lahore", "bangladesh", "dhaka",
+    "sri lanka", "colombo", "kolkata", "ahmedabad", "gurugram", "emea", "apac", "latam",
+    "(uk", "u.k.", "europe", "asia pacific")
+
+
+def _load_us_cities() -> frozenset:
+    """~15k US city/town names (GeoNames cities≥500, bundled config/us_cities.txt)."""
+    try:
+        from pathlib import Path
+        p = Path(__file__).resolve().parent.parent / "config" / "us_cities.txt"
+        return frozenset(x.strip() for x in p.read_text(encoding="utf-8").splitlines() if x.strip())
+    except Exception:  # noqa: BLE001
+        return frozenset()
+
+
+_US_CITIES = _load_us_cities()
+
+
+def _us_city_only(l: str) -> bool:
+    """A comma/slash part of the location is a known US city, so a US 'Dallas' /
+    'Greater Austin Area' city-only listing is kept without needing a state."""
+    if not _US_CITIES:
+        return False
+    for part in re.split(r"[,/|()]", l):
+        p = re.sub(r"\s+(area|region|metro|metropolitan|city|county|usa)$", "",
+                   re.sub(r"^(greater|the|metro|metropolitan|near|in)\s+", "", part.strip()))
+        if len(p) >= 4 and p in _US_CITIES:
+            return True
+    return False
+
+
 def _location_ok(loc: str, extra_allow: list[str]) -> bool:
     """US-or-remote roles pass; clearly-foreign-only roles are dropped; unknown
-    locations are kept (benefit of the doubt → more results)."""
+    (city-only / state-only US) locations are kept. A US signal — "United States",
+    a state name, or a ", ST" code — always wins, so a US city is never dropped just
+    because it shares a name with a foreign one."""
     l = (loc or "").lower().strip()
     if not l:
         return True
-    if any(a in l for a in extra_allow):
+    # 1) explicit US (United States / a state name / a ", ST" code) wins outright.
+    if (any(s in l for s in _US_STRONG) or any(s in l for s in _US_STATES)
+            or _US_ABBR_RE.search(l)):
         return True
-    if any(s in l for s in _US_SIGNALS):
-        return True   # a US/remote signal wins even if a foreign place is also listed
+    # 2) explicit foreign country / region / city → drop (before weak signals, so
+    #    "Remote - EMEA" is dropped even though it says "remote").
     if any(f in l for f in _FOREIGN):
         return False
-    return True
+    # 3) remote/hybrid, a recognized US city (~15k bundled), or the user's list → keep.
+    if (any(s in l for s in _US_SIGNALS) or any(a in l for a in extra_allow)
+            or _us_city_only(l)):
+        return True
+    # 4) a place we don't recognize as a US city and that isn't flagged foreign →
+    #    treat as non-US and drop (the bundled US-cities list verifies city-only).
+    return False
 
 
 def _passes_basic(job: Job, disc: dict) -> bool:
@@ -136,8 +222,8 @@ def _title_hit(job: Job, disc: dict) -> bool:
 
 
 def _desc_hit(job: Job, disc: dict) -> bool:
-    # Description match uses MORE SPECIFIC finance phrases so we don't sweep
-    # in every engineering/sales role that merely mentions "finance".
+    # Description match uses MORE SPECIFIC software-engineering phrases so we
+    # don't sweep in every sales/support role that merely mentions "software".
     desc = job.description.lower()
     desc_kw = [k.lower() for k in disc.get("description_keywords", []) if k]
     return bool(desc_kw) and any(k in desc for k in desc_kw)
@@ -335,7 +421,7 @@ def _discover_simple(boards: list[str], discovery_cfg: dict, fetch_fn) -> list[J
 
 
 # Defense / aerospace companies that require U.S. citizenship or a security
-# clearance (ITAR/EAR) — Kevin can't satisfy that, so skip them entirely.
+# clearance (ITAR/EAR) — Nishan can't satisfy that, so skip them entirely.
 # Edit config/defense_boards.txt to add/remove; this is the built-in baseline.
 DEFENSE_BOARDS = {
     "anduril", "andurilindustries", "spacex", "shieldai", "shield-ai", "saronic",

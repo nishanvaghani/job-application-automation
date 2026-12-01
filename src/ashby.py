@@ -19,9 +19,14 @@ from .discover import Job
 class AshbyApplier(GreenhouseApplier):
     CONFIRM = ("thank you", "application submitted", "received your application",
                "successfully", "thanks for applying", "we received")
+    # Ashby's reCAPTCHA Enterprise score-based rejection — a distinct page, not a
+    # form-validation error. The risk score doesn't improve on a second click, so
+    # this short-circuits the re-fill-and-retry loop instead of wasting an attempt.
+    _SPAM_BLOCK = ("flagged as possible spam", "couldn't submit your application")
 
     def _run(self, page: Page, job: Job) -> tuple[str, str]:
         self._uncertain = []
+        self._tick("loading application form…")
         resp = page.goto(job.form_url, wait_until="domcontentloaded", timeout=45000)
         if resp and resp.status >= 400:
             return "skipped_unavailable", f"form returned HTTP {resp.status}"
@@ -40,27 +45,56 @@ class AshbyApplier(GreenhouseApplier):
             return "skipped_no_form", "no Ashby application form on page"
         page.wait_for_timeout(600)
 
+        self._tick("uploading resume/cover letter…")
         self._upload_resume(page)
+        self._upload_cover_letter(page)
         self._await_autofill(page)   # autofill re-renders the form — wait, or it wipes our clicks
+        self._tick("filling out the form…")
         filled, asked = self._fill_ashby(page, job)
+        self._tick(f"filled {filled} field(s), {asked} via AI — reviewing before submit…")
 
         shot = self.shots / f"{job.company}_{job.job_id}.png"
         page.screenshot(path=str(shot), full_page=True)
         detail = f"filled={filled} llm_answered={asked} shot={shot.name} [ashby]"
+        self._flag_if_uncertain(shot, job)
+
+        # Never auto-submit on a guessed answer — see apply.py's _run for why.
+        if self._uncertain:
+            self._pause_for_guess_review(page)
+            return "dry_run", detail + (f" ({len(self._uncertain)} guessed answer(s) "
+                                        "— held for review, not auto-submitted)")
 
         if not self._auto_submit():
             return "dry_run", detail + " (auto_submit off)"
-        self._review_pause(page)
         # Safety re-verify: a late re-render can reset toggle/consent selections.
         # _fill_button_groups is idempotent (skips already-correct answers).
         self._fill_button_groups(page, job)
         self._check_required_consents(page)
+        self._tick("submitting…")
         for attempt in range(2):
             if self._submit_ashby(page):
                 return "submitted", detail
+            if self._spam_blocked(page):
+                block_shot = self.shots / f"{job.company}_{job.job_id}_captcha_blocked.png"
+                page.screenshot(path=str(block_shot), full_page=True)
+                return ("captcha_blocked",
+                        detail + f" (reCAPTCHA flagged the submission as spam — "
+                        f"finish this one manually in your own browser; see {block_shot.name})")
             if attempt == 0:
                 # React validation can report a required field as missing even
-                # when resume autofill visibly populated it. Re-commit then retry.
+                # when resume autofill visibly populated it. Re-commit then
+                # retry — including re-uploading the RESUME itself: a failed
+                # submit attempt can silently clear that attachment (the form
+                # then reports "Missing entry for required field: Resume" on
+                # the retry even though it was visibly attached before the
+                # first attempt), and _fill_ashby alone never re-touches the
+                # resume upload.
+                try:
+                    if self.cfg.resume_path.name not in page.locator("body").inner_text():
+                        self._upload_resume(page)
+                        self._await_autofill(page)
+                except Exception:  # noqa: BLE001
+                    pass
                 self._fill_ashby(page, job)
                 self._check_required_consents(page)
                 page.wait_for_timeout(700)
@@ -92,7 +126,14 @@ class AshbyApplier(GreenhouseApplier):
                     pass
 
         # Every other visible text/tel/textarea field: resolve by its label.
-        sel = "input[type='text'], input[type='tel'], input[type='email'], input[type='url'], textarea"
+        # input[type='number'] (e.g. zip code) and input:not([type]) (Ashby's
+        # location combobox renders with NO type attribute at all — its .type
+        # PROPERTY defaults to "text" in the DOM, but that default does not
+        # satisfy the input[type='text'] ATTRIBUTE selector, so without this
+        # the loop never sees it) must be included or those fields are silently
+        # invisible to this whole loop, never filled AND never asked about.
+        sel = ("input[type='text'], input[type='tel'], input[type='email'], "
+               "input[type='url'], input[type='number'], input:not([type]), textarea")
         for inp in page.locator(sel).all():
             if not self._is_visible(inp) or self._already_filled(inp):
                 continue
@@ -102,9 +143,16 @@ class AshbyApplier(GreenhouseApplier):
             label = self._label_for(page, inp)
             if not label or "search" in _norm(label):
                 continue
-            # Ashby's location field is a type-ahead combobox.
-            if self._is_combobox(inp) or any(w in _norm(label) for w in
-                                             ("where do you", "location", "work from", "based")):
+            # Ashby's location field is a type-ahead combobox. Guard against
+            # "Location - Zip Code"/"Location - City" style labels — they
+            # contain "location" but are plain (often number-only) inputs, not
+            # the combobox; routing them here means typing a city/state string
+            # into a number field (silently rejected), the combobox helper
+            # finds no real suggestion, and — see _fill_combobox — used to
+            # click an unrelated button elsewhere on the page instead.
+            if (self._is_combobox(inp) or any(w in _norm(label) for w in
+                                              ("where do you", "location", "work from", "based"))) \
+                    and not any(w in _norm(label) for w in ("zip", "postal code", "postcode")):
                 if self._fill_combobox(page, inp, self.profile.get("location_city", "")):
                     filled += 1
                 continue
@@ -244,7 +292,13 @@ class AshbyApplier(GreenhouseApplier):
                 inp.click()
                 inp.fill("")
                 page.keyboard.type(attempt, delay=40)
-                opt = page.locator("[role='option'], [class*='_option_'], li[class*='option']").first
+                # [role='option'] ONLY — Ashby reuses a generic "_option_<hash>"
+                # CSS class across unrelated widgets (e.g. the Yes/No consent
+                # toggle buttons), so the broader class-based selectors this
+                # used to include could match and click a completely unrelated
+                # button elsewhere on the page, falsely reporting success while
+                # leaving this field blank.
+                opt = page.locator("[role='option']").first
                 for _ in range(8):
                     page.wait_for_timeout(400)
                     if opt.count() and opt.is_visible():
@@ -260,15 +314,12 @@ class AshbyApplier(GreenhouseApplier):
         return self._standard_value(label) is not None or bool(self._from_profile(label)) \
             or bool(self._from_custom(label))
 
-    def _review_pause(self, page: Page) -> None:
-        if self._uncertain and not self.cfg.headless:
-            secs = int(self.cfg.settings.get("review_pause_seconds", 45))
-            if secs > 0:
-                print(f"  ⏸  {len(self._uncertain)} guessed answer(s) — review in browser:")
-                for u in self._uncertain[:8]:
-                    print(f"      ? {u}")
-                print(f"      Submitting in {secs}s…")
-                page.wait_for_timeout(secs * 1000)
+    def _spam_blocked(self, page: Page) -> bool:
+        try:
+            body = _norm(page.locator("body").inner_text())
+        except Exception:  # noqa: BLE001
+            return False
+        return any(s in body for s in self._SPAM_BLOCK)
 
     def _submit_ashby(self, page: Page) -> bool:
         btn = page.locator("button:has-text('Submit Application'), "

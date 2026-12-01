@@ -1,0 +1,29 @@
+[
+  {
+    "id": "ff9c7f6f058a",
+    "created_at": "2026-08-14T00:59:41+00:00",
+    "updated_at": "2026-08-14T00:59:41+00:00",
+    "label": "STEM OPT END DATE",
+    "date": "2028-01-14",
+    "status": "upcoming",
+    "notes": ""
+  },
+  {
+    "id": "ccd483e70633",
+    "created_at": "2026-08-14T01:00:27+00:00",
+    "updated_at": "2026-08-14T01:00:27+00:00",
+    "label": "H1-B START DATE",
+    "date": "2027-08-02",
+    "status": "upcoming",
+    "notes": ""
+  },
+  {
+    "id": "35fb8aada756",
+    "created_at": "2026-08-14T01:00:54+00:00",
+    "updated_at": "2026-08-14T01:00:54+00:00",
+    "label": "I140 START DATE",
+    "date": "2028-01-03",
+    "status": "upcoming",
+    "notes": ""
+  }
+]
