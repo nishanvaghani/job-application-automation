@@ -1,0 +1,4011 @@
+[
+  {
+    "id": "greenhouse:MetTel:4e04ccc1bc",
+    "company": "MetTel",
+    "role": "Senior Software Engineer - Data Platform",
+    "url": "https://job-boards.greenhouse.io/mettel/jobs/4708513006",
+    "ats": "greenhouse",
+    "shot": "mettel_4708513006.png",
+    "ts": 1787958930.4013,
+    "guesses": [
+      {
+        "question": "Clarify your experience in data orchestration / data pipeline management?",
+        "note": "Clarify your experience in data orchestration / data pipeline management? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "In regard to streaming processing, please explain your experience?",
+        "note": "In regard to streaming processing, please explain your experience? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Riot Games:0d4ab9a361",
+    "company": "Riot Games",
+    "role": "Principal Software Engineer, Game - Unpublished R&D Product",
+    "url": "https://www.riotgames.com/en/work-with-us/job/8130592?gh_jid=8130592",
+    "ats": "greenhouse",
+    "shot": "riotgames_8130592.png",
+    "ts": 1787976659.668944,
+    "guesses": [
+      {
+        "question": "If yes, can you please indicate the last year you worked for Tencent and/or an affiliate company.",
+        "note": "If yes, can you please indicate the last year you worked for Tencent and/or an affiliate company. (guessed 'n/a')",
+        "learnable": true,
+        "options": [
+          "n/a",
+          "2026",
+          "2025",
+          "2024",
+          "2023",
+          "2022",
+          "2021",
+          "2020",
+          "2019",
+          "2018",
+          "2017",
+          "2016",
+          "2015",
+          "2014",
+          "2013",
+          "2012",
+          "2011",
+          "2010",
+          "2009",
+          "2008",
+          "2007",
+          "2006",
+          "2005",
+          "2004",
+          "2003",
+          "2002",
+          "2001",
+          "2000",
+          "1999",
+          "1998",
+          "1997",
+          "1996",
+          "1995",
+          "1994",
+          "1993",
+          "1992",
+          "1991",
+          "1990",
+          "1989 or Prior"
+        ]
+      },
+      {
+        "question": "If yes, can you please indicate the last month you worked for Tencent and/or an affiliate company.",
+        "note": "If yes, can you please indicate the last month you worked for Tencent and/or an affiliate company. (guessed 'n/a')",
+        "learnable": true,
+        "options": [
+          "n/a",
+          "January",
+          "February",
+          "March",
+          "April",
+          "May",
+          "June",
+          "July",
+          "August",
+          "September",
+          "October",
+          "November",
+          "December"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Rocket Lab Corporation:6192e09d4c",
+    "company": "Rocket Lab Corporation",
+    "role": "Senior Software Engineer I/II - Simulation Engineering",
+    "url": "https://job-boards.greenhouse.io/rocketlab/jobs/7893884003",
+    "ats": "greenhouse",
+    "shot": "rocketlab_7893884003.png",
+    "ts": 1787977653.833687,
+    "guesses": [
+      {
+        "question": "What programming languages are you proficient in?",
+        "note": "What programming languages are you proficient in? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "What simulation frameworks and tools are you proficient in?",
+        "note": "What simulation frameworks and tools are you proficient in? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Rothera:eeee9392ea",
+    "company": "Rothera",
+    "role": "Backend Quality Assurance Specialist",
+    "url": "https://job-boards.greenhouse.io/rotheramarketsllc/jobs/4381092009",
+    "ats": "greenhouse",
+    "shot": "rotheramarketsllc_4381092009.png",
+    "ts": 1787981973.6339571,
+    "guesses": [
+      {
+        "question": "Which of the following technical capabilities do you have direct, hands-on experience with? (Select all that apply)",
+        "note": "Which of the following technical capabilities do you have direct, hands-on experience with? (Select all that apply) (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Querying relational databases using SQL to validate data integrity",
+          "Testing backend APIs or messaging protocols (e.g., FIX protocol, REST, WebSockets, or binary messaging formats)",
+          "Neither of these"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Cartesian Systems:b7014122ea",
+    "company": "Cartesian Systems",
+    "role": "Software Engineer",
+    "url": "https://job-boards.greenhouse.io/cartesiansystems/jobs/4388471009",
+    "ats": "greenhouse",
+    "shot": "cartesiansystems_4388471009.png",
+    "ts": 1788275556.4236941,
+    "guesses": [
+      {
+        "question": "What's something in tech you've been curious about lately but haven't had time to dig into? (<50 words)",
+        "note": "What's something in tech you've been curious about lately but haven't had time to dig into? (<50 words) (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Versaterm:6d578d5b76",
+    "company": "Versaterm",
+    "role": "Staff Software Engineer",
+    "url": "https://job-boards.greenhouse.io/versaterm/jobs/5375816008",
+    "ats": "greenhouse",
+    "shot": "versaterm_5375816008.png",
+    "ts": 1788280662.8307168,
+    "guesses": [
+      {
+        "question": "Province/State",
+        "note": "Province/State (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Descript:fd2d4725d8",
+    "company": "Descript",
+    "role": "Software Engineer, Product",
+    "url": "https://boards.greenhouse.io/descript/jobs/7986059003?gh_jid=7986059003",
+    "ats": "greenhouse",
+    "shot": "descript_7986059003.png",
+    "ts": 1788537618.079354,
+    "guesses": [
+      {
+        "question": "We get an extremely high volume of applications and it can be hard to standout with just a Resume. In lieu of a cover letter, please consider attaching a link to a short video or writing a short note here about what in particular interests you about Descript or this role. We know this can be a time commitment, so our promise to you is that if you record and edit a video we will watch it!",
+        "note": "We get an extremely high volume of applications and it can be hard to standout with just a Resume. In lieu of a cover letter, please consider attaching a link to a short video or writing a short note here about what in particular interests you about Descript or this role. We know this can be a time commitment, so our promise to you is that if you record and edit a video we will watch it! (cover-letter template — personalize?)",
+        "learnable": false,
+        "options": []
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Xaira Therapeutics:61b4539ab7",
+    "company": "Xaira Therapeutics",
+    "role": "Lab Software Engineer",
+    "url": "https://job-boards.greenhouse.io/xairatherapeutics/jobs/5230698007",
+    "ats": "greenhouse",
+    "shot": "xairatherapeutics_5230698007.png",
+    "ts": 1788539253.743531,
+    "guesses": [
+      {
+        "question": "What excites you about the opportunity to work at Xaira?",
+        "note": "What excites you about the opportunity to work at Xaira? (cover-letter template — personalize?)",
+        "learnable": false,
+        "options": []
+      },
+      {
+        "question": "Please describe your experience building software that can interact with lab instruments to capture data and designing data models to store complex biological data.",
+        "note": "Please describe your experience building software that can interact with lab instruments to capture data and designing data models to store complex biological data. (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:HexArmor:12d7012a26",
+    "company": "HexArmor",
+    "role": "Software Engineer II",
+    "url": "https://job-boards.greenhouse.io/hexarmor/jobs/7983835003",
+    "ats": "greenhouse",
+    "shot": "hexarmor_7983835003.png",
+    "ts": 1788539724.681856,
+    "guesses": [
+      {
+        "question": "Please explain any relevant software engineering experience:",
+        "note": "Please explain any relevant software engineering experience: (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "What are your Base Salary expectations (base salary)? The positions offers a 10% annual performance bonus.",
+        "note": "What are your Base Salary expectations (base salary)? The positions offers a 10% annual performance bonus. (guessed '$60,000-$70,000')",
+        "learnable": true,
+        "options": [
+          "$60,000-$70,000",
+          "$70,000-$80,000",
+          "$80,000-$90,000",
+          "$90,000-$100,000",
+          "$100,000-$110,000",
+          "$110,000-$120,000",
+          "$120,000-$130,000",
+          "$130,000-$140,000",
+          "$140,000-$150,000",
+          "$150,000+"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:OneEthos:bbc23629f9",
+    "company": "OneEthos",
+    "role": "Software Engineer, Fintech",
+    "url": "https://job-boards.greenhouse.io/oneethos/jobs/4389029009",
+    "ats": "greenhouse",
+    "shot": "oneethos_4389029009.png",
+    "ts": 1788542214.090848,
+    "guesses": [
+      {
+        "question": "What are your salary expectations?",
+        "note": "What are your salary expectations? (guessed '≤40,000')",
+        "learnable": true,
+        "options": [
+          "≤40,000",
+          "40,001-45,000",
+          "45,001-50,000",
+          "50,001-55,000",
+          "55,001-60,000",
+          "60,001-65,000",
+          "65,001-70,000",
+          "70,001-75,000",
+          "75,001-80,000",
+          "80,001-85,000",
+          "85,001-90,000",
+          "90,001-95,000",
+          "95,001-100,000",
+          "≥100,001"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Lightspeed DMS:a5dd67917e",
+    "company": "Lightspeed DMS",
+    "role": "Software Engineer - Mobile",
+    "url": "https://job-boards.greenhouse.io/lightspeeddms/jobs/5415171008",
+    "ats": "greenhouse",
+    "shot": "lightspeeddms_5415171008.png",
+    "ts": 1788542560.6952431,
+    "guesses": [
+      {
+        "question": "Work Authorization",
+        "note": "Work Authorization (guessed 'No')",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Seneca Holdings:6224b6bd7b",
+    "company": "Seneca Holdings",
+    "role": "Software Engineer, Level III",
+    "url": "https://senecaholdings.com/jobs/?gh_jid=4724467005",
+    "ats": "greenhouse",
+    "shot": "shinvestmentsllc_4724467005.png",
+    "ts": 1788557965.439507,
+    "guesses": [
+      {
+        "question": "If yes, please provide your Tribal Roll Number.",
+        "note": "If yes, please provide your Tribal Roll Number. (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "If yes, when? Please list agency, title and dates below.",
+        "note": "If yes, when? Please list agency, title and dates below. (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "Please include your local address below:",
+        "note": "Please include your local address below: (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Loenbro:6cba39e29a",
+    "company": "Loenbro",
+    "role": "Full Stack Software Engineer",
+    "url": "https://job-boards.greenhouse.io/loenbro/jobs/4390994009",
+    "ats": "greenhouse",
+    "shot": "loenbro_4390994009.png",
+    "ts": 1788558684.8465438,
+    "guesses": [
+      {
+        "question": "Which of the following have you personally used to build or integrate an AI solution?",
+        "note": "Which of the following have you personally used to build or integrate an AI solution? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "OpenAI API",
+          "Anthropic/Claude API",
+          "Google Gemini API",
+          "Azure OpenAI",
+          "Other LLM API",
+          "None"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Bloomerang:3ade429037",
+    "company": "Bloomerang",
+    "role": "Sr. Software Engineer, Site Reliability",
+    "url": "https://job-boards.greenhouse.io/bloomerang/jobs/4730955005",
+    "ats": "greenhouse",
+    "shot": "bloomerang_4730955005.png",
+    "ts": 1788559654.729203,
+    "guesses": [
+      {
+        "question": "What are 2-3 tools you couldn't live without in your daily engineering work, and why?",
+        "note": "What are 2-3 tools you couldn't live without in your daily engineering work, and why? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "Please describe one way you're using AI today that's become part of how you work.",
+        "note": "Please describe one way you're using AI today that's become part of how you work. (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Lithic:d24f8b64cf",
+    "company": "Lithic",
+    "role": "Senior Software Engineer, Product Platform",
+    "url": "https://job-boards.greenhouse.io/lithic/jobs/6181839004",
+    "ats": "greenhouse",
+    "shot": "lithic_6181839004.png",
+    "ts": 1788562777.492576,
+    "guesses": [
+      {
+        "question": "What do you think are our most complex technical challenges based on the very little you know about Lithic?",
+        "note": "What do you think are our most complex technical challenges based on the very little you know about Lithic? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Scout Motors:50d2bf8ecc",
+    "company": "Scout Motors",
+    "role": "Senior Software Engineer, Full Stack",
+    "url": "https://job-boards.greenhouse.io/scoutmotors/jobs/5222266007",
+    "ats": "greenhouse",
+    "shot": "scoutmotors_5222266007.png",
+    "ts": 1788563059.902671,
+    "guesses": [
+      {
+        "question": "This role is based out of the Scout Motors location in Fremont, California. Employees must live within 60 miles of the site for commuting. If you are not currently within that distance, relocation may be required. Please select the option that best describes your current situation:",
+        "note": "This role is based out of the Scout Motors location in Fremont, California. Employees must live within 60 miles of the site for commuting. If you are not currently within that distance, relocation may be required. Please select the option that best describes your current situation: (guessed 'I live within 60 miles of the Fremont, C')",
+        "learnable": true,
+        "options": [
+          "I live within 60 miles of the Fremont, CA location.",
+          "I do not live within 60 miles but am willing to voluntarily relocate within 3 months of my start date.",
+          "I do not live within 60 miles and will NOT relocate within 3 months of my start date."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Apptronik:58488f383a",
+    "company": "Apptronik",
+    "role": "Senior Software Engineer, ML Infrastructure",
+    "url": "https://boards.greenhouse.io/apptronik/jobs/6176116004?gh_jid=6176116004",
+    "ats": "greenhouse",
+    "shot": "apptronik_6176116004.png",
+    "ts": 1788567805.364609,
+    "guesses": [
+      {
+        "question": "Which of the following best describes your deepest hands-on experience?",
+        "note": "Which of the following best describes your deepest hands-on experience? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Large-scale data pipelines (multi-TB, multimodal)",
+          "ML annotation & labeling at scale",
+          "Evaluation or simulation harnesses at scale",
+          "None of the above"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Asana:2938944bca",
+    "company": "Asana",
+    "role": "Senior Software Engineer, Product Frameworks",
+    "url": "https://www.asana.com/jobs/apply/8174616?gh_jid=8174616",
+    "ats": "greenhouse",
+    "shot": "asana_8174616.png",
+    "ts": 1788569485.229567,
+    "guesses": [
+      {
+        "question": "Have you been in your current role at Asana for at least 12 months?",
+        "note": "Have you been in your current role at Asana for at least 12 months? (guessed 'No')",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Is this role in a different country or location than your current work location?",
+        "note": "Is this role in a different country or location than your current work location? (guessed 'No')",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Mach Industries:22e7495b1c",
+    "company": "Mach Industries",
+    "role": "Senior Embedded Software Engineer, Radar & DSP",
+    "url": "https://job-boards.greenhouse.io/machindustries/jobs/4387884009",
+    "ats": "greenhouse",
+    "shot": "machindustries_4387884009.png",
+    "ts": 1788571278.099087,
+    "guesses": [
+      {
+        "question": "Describe your single most impressive accomplishment",
+        "note": "Describe your single most impressive accomplishment (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Precisely US Jobs:1178bc2bf4",
+    "company": "Precisely US Jobs",
+    "role": "Associate software Engineer (Python AI)",
+    "url": "https://www.precisely.com/careers-and-culture/us-jobs/job/4722721005?gh_jid=4722721005",
+    "ats": "greenhouse",
+    "shot": "preciselyusjobs_4722721005.png",
+    "ts": 1788571346.874788,
+    "guesses": [
+      {
+        "question": "(REQUIRED for Canadian or Mexican Citizens Only) Are you currently on a TN Visa? Any candidate who holds a TN, steps will need to be taken at the offer stage to have the TN transferred to Precisely, and approved, before the start date.",
+        "note": "(REQUIRED for Canadian or Mexican Citizens Only) Are you currently on a TN Visa? Any candidate who holds a TN, steps will need to be taken at the offer stage to have the TN transferred to Precisely, and approved, before the start date. (guessed 'No')",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Which best describes your hands-on experience building AI-powered applications or solutions?",
+        "note": "Which best describes your hands-on experience building AI-powered applications or solutions? (guessed 'No AI experience.')",
+        "learnable": true,
+        "options": [
+          "No AI experience.",
+          "Personal or academic AI projects only.",
+          "Professional experience developing AI-powered applications.",
+          "Professional experience designing and deploying AI solutions used by customers."
+        ]
+      },
+      {
+        "question": "Which best describes your recent Python development experience?",
+        "note": "Which best describes your recent Python development experience? (guessed 'No relevant Python development experienc')",
+        "learnable": true,
+        "options": [
+          "Primarily scripting and automation.",
+          "Building backend applications or REST APIs.",
+          "Building AI/ML applications or services.",
+          "No relevant Python development experience."
+        ]
+      },
+      {
+        "question": "Which best describes your hands-on experience developing software using object-oriented programming (OOP) principles and REST APIs?",
+        "note": "Which best describes your hands-on experience developing software using object-oriented programming (OOP) principles and REST APIs? (guessed 'No experience with OOP or REST APIs')",
+        "learnable": true,
+        "options": [
+          "No experience with OOP or REST APIs",
+          "Familiar with OOP and REST APIs through coursework, training, or limited projects",
+          "Have built applications using OOP principles and consumed or developed REST APIs",
+          "Have designed, developed, and maintained production REST APIs"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Formation Bio:92007279b3",
+    "company": "Formation Bio",
+    "role": "Senior Software Engineer II, Trial Engine",
+    "url": "https://job-boards.greenhouse.io/formationbio/jobs/8167853",
+    "ats": "greenhouse",
+    "shot": "formationbio_8167853.png",
+    "ts": 1788571659.3166459,
+    "guesses": [
+      {
+        "question": "What is your highest level of education?",
+        "note": "What is your highest level of education? (guessed 'PhD')",
+        "learnable": true,
+        "options": [
+          "PhD",
+          "MBA",
+          "MS/MA",
+          "BS/BA"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Defense Unicorns:ad6f9ffe8b",
+    "company": "Defense Unicorns",
+    "role": "Senior Software Engineer - Open Source (RD217)",
+    "url": "https://job-boards.greenhouse.io/defenseunicorns/jobs/5229931007",
+    "ats": "greenhouse",
+    "shot": "defenseunicorns_5229931007.png",
+    "ts": 1788571665.281854,
+    "guesses": [
+      {
+        "question": "Tell us about an open source project you have contributed to or a community led effort you have helped shape. What did you contribute and why did it matter to you?",
+        "note": "Tell us about an open source project you have contributed to or a community led effort you have helped shape. What did you contribute and why did it matter to you? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "AI tools are changing how many engineers work and collaborate. Tell us about a recent time you used AI to better understand a complex technical concept or automate away a piece of tedious tech debt. What worked well, what did not, and what did you learn from the experience?",
+        "note": "AI tools are changing how many engineers work and collaborate. Tell us about a recent time you used AI to better understand a complex technical concept or automate away a piece of tedious tech debt. What worked well, what did not, and what did you learn from the experience? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:GeneDx:bd9887521c",
+    "company": "GeneDx",
+    "role": "Software Quality Engineer",
+    "url": "https://genedx.com/careers/openings?gh_jid=4730153005",
+    "ats": "greenhouse",
+    "shot": "genedx_4730153005.png",
+    "ts": 1788571877.65176,
+    "guesses": [
+      {
+        "question": "Do your salary expectations align with the Pay Transparency Range for this role? See job description above.",
+        "note": "Do your salary expectations align with the Pay Transparency Range for this role? See job description above. (guessed 'No')",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "How did you hear about this position?",
+        "note": "How did you hear about this position? (guessed 'GeneDx Website')",
+        "learnable": true,
+        "options": [
+          "GeneDx Website",
+          "LinkedIn",
+          "Indeed",
+          "Ziprecruiter",
+          "Glassdoor",
+          "Genomeweb",
+          "Referral",
+          "Career Fair/Conference"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Buyers Edge Platform, LLC:3d7172bac9",
+    "company": "Buyers Edge Platform, LLC",
+    "role": "Full Stack .NET Engineer – Semantic Kernel",
+    "url": "https://job-boards.greenhouse.io/buyersedgeplatformrecruiting/jobs/4728280005",
+    "ats": "greenhouse",
+    "shot": "buyersedgeplatformrecruiting_4728280005.png",
+    "ts": 1788572424.960852,
+    "guesses": [
+      {
+        "question": "Describe a recent technical problem you personally solved involving application performance, data, or SQL. What was the problem, how did you investigate it, what changes did you make yourself, and what was the result?",
+        "note": "Describe a recent technical problem you personally solved involving application performance, data, or SQL. What was the problem, how did you investigate it, what changes did you make yourself, and what was the result? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Cypress Creek Renewables:0e18a7f7de",
+    "company": "Cypress Creek Renewables",
+    "role": "Software Engineer",
+    "url": "https://ccrenew.com/careers/job-listing/?gh_jid=8180722",
+    "ats": "greenhouse",
+    "shot": "cypresscreekrenewables_8180722.png",
+    "ts": 1789152640.432496,
+    "guesses": [
+      {
+        "question": "Provide a brief overview of your professional experience in the energy industry.",
+        "note": "Provide a brief overview of your professional experience in the energy industry. (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "Briefly describe a relevant ML model that you worked on or contributed to.",
+        "note": "Briefly describe a relevant ML model that you worked on or contributed to. (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "Which office do you prefer to work from (3 days in office per week)?",
+        "note": "Which office do you prefer to work from (3 days in office per week)? (guessed 'Durham, NC')",
+        "learnable": true,
+        "options": [
+          "Durham, NC",
+          "Washington, DC",
+          "Neither"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:EnergyHub:aa93ed4457",
+    "company": "EnergyHub",
+    "role": "Senior Software Engineer",
+    "url": "https://job-boards.greenhouse.io/energyhub/jobs/8617107002",
+    "ats": "greenhouse",
+    "shot": "energyhub_8617107002.png",
+    "ts": 1789158481.687574,
+    "guesses": [
+      {
+        "question": "This role requires you to be based in one of the following eligible states prior to your start date. Do you currently reside in, or are you willing and able to relocate to, one of the states listed below before your start date?",
+        "note": "This role requires you to be based in one of the following eligible states prior to your start date. Do you currently reside in, or are you willing and able to relocate to, one of the states listed below before your start date? (guessed 'No, I am not able to meet this requireme')",
+        "learnable": true,
+        "options": [
+          "Yes, I currently reside in one of the listed states",
+          "Yes, I am willing and able to relocate to one of the listed states prior to my start date",
+          "No, I am not able to meet this requirement"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:nCino, Inc.:4451487301",
+    "company": "nCino, Inc.",
+    "role": "Senior Software Engineer",
+    "url": "https://job-boards.greenhouse.io/ncinoinc/jobs/4402387009",
+    "ats": "greenhouse",
+    "shot": "ncinoinc_4402387009.png",
+    "ts": 1789159828.3959832,
+    "guesses": [
+      {
+        "question": "What attracted you to this role at nCino?",
+        "note": "What attracted you to this role at nCino? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "If you said yes, please share the partner or client you are working for?",
+        "note": "If you said yes, please share the partner or client you are working for? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "Please list any accommodations or adjustments you may need during the recruitment process.",
+        "note": "Please list any accommodations or adjustments you may need during the recruitment process. (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "What is your work authorization status?",
+        "note": "What is your work authorization status? (guessed 'Permanent Resident')",
+        "learnable": true,
+        "options": [
+          "Permanent Resident",
+          "Visa Holder",
+          "Needs Sponsorship",
+          "US Citizen / Authorized to Work"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Mitratech:b0f2d9c067",
+    "company": "Mitratech",
+    "role": "Sr Software Engineer",
+    "url": "https://job-boards.greenhouse.io/mitratech/jobs/8180269",
+    "ats": "greenhouse",
+    "shot": "mitratech_8180269.png",
+    "ts": 1789166308.099317,
+    "guesses": [
+      {
+        "question": "Have you used AI tools to build, improve, or scale AI-powered features or SaaS products (e.g., adding AI/LLM capabilities to an existing product, or working on an AI-native SaaS solution)? Please describe the project and your specific role in it.",
+        "note": "Have you used AI tools to build, improve, or scale AI-powered features or SaaS products (e.g., adding AI/LLM capabilities to an existing product, or working on an AI-native SaaS solution)? Please describe the project and your specific role in it. (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "How would you rate your proficiency with MiSop, and can you briefly share an example of how you've used it?\"",
+        "note": "How would you rate your proficiency with MiSop, and can you briefly share an example of how you've used it?\" (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "How many years of professional software development experience do you have?",
+        "note": "How many years of professional software development experience do you have? (guessed '0-2')",
+        "learnable": true,
+        "options": [
+          "0-2",
+          "3-5",
+          "6-7",
+          "7-10",
+          "10+"
+        ]
+      },
+      {
+        "question": "Please indicate your desired base salary (in USD).",
+        "note": "Please indicate your desired base salary (in USD). (guessed '$100,000-$120,000')",
+        "learnable": true,
+        "options": [
+          "$100,000-$120,000",
+          "$121,000-$140,000",
+          "$141,000-$160,000",
+          "$161,000-$180,000",
+          "$181,000-$200,000",
+          ">$200,000"
+        ]
+      },
+      {
+        "question": "Which of these stacks do you have recent hands-on experience with? (select all that apply)",
+        "note": "Which of these stacks do you have recent hands-on experience with? (select all that apply) (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Go",
+          "Java",
+          "Python",
+          "TypeScript",
+          "Node.js"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Code for America:9aa7a7ac6a",
+    "company": "Code for America",
+    "role": "Principal Software Engineer",
+    "url": "https://job-boards.greenhouse.io/codeforamerica/jobs/8174930",
+    "ats": "greenhouse",
+    "shot": "codeforamerica_8174930.png",
+    "ts": 1789169188.161653,
+    "guesses": [
+      {
+        "question": "Why are you interested in working for Code for America? (We read and value every answer to this question).",
+        "note": "Why are you interested in working for Code for America? (We read and value every answer to this question). (cover-letter template — personalize?)",
+        "learnable": false,
+        "options": []
+      },
+      {
+        "question": "I confirm that I have read and acknowledged Code for America's posted salary information for this position.",
+        "note": "I confirm that I have read and acknowledged Code for America's posted salary information for this position. (guessed 'No')",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Do you have personal or professional experience with any of Code for America's relevant program areas, or any other mission relevant or government facing experience?",
+        "note": "Do you have personal or professional experience with any of Code for America's relevant program areas, or any other mission relevant or government facing experience? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No",
+          "Prefer not to answer"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:NetDocuments:e8b6df46cc",
+    "company": "NetDocuments",
+    "role": "Principal Software Engineer",
+    "url": "https://job-boards.greenhouse.io/netdocuments/jobs/5419946008",
+    "ats": "greenhouse",
+    "shot": "netdocuments_5419946008.png",
+    "ts": 1789173028.762203,
+    "guesses": [
+      {
+        "question": "This role primarily uses C#/.NET, AWS, and Kafka. Are you currently working with these technologies? If so, please briefly describe below.",
+        "note": "This role primarily uses C#/.NET, AWS, and Kafka. Are you currently working with these technologies? If so, please briefly describe below. (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "This role involves designing and evolving distributed systems at global scale. Have you previously architected or led large-scale distributed systems in production? If so, please briefly describe below.",
+        "note": "This role involves designing and evolving distributed systems at global scale. Have you previously architected or led large-scale distributed systems in production? If so, please briefly describe below. (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Capstone Investment Advisors:3db9f9d9ab",
+    "company": "Capstone Investment Advisors",
+    "role": "Enterprise Software Engineer",
+    "url": "https://job-boards.greenhouse.io/capstoneinvestmentadvisors/jobs/8790908002",
+    "ats": "greenhouse",
+    "shot": "capstoneinvestmentadvisors_8790908002.png",
+    "ts": 1789173981.511136,
+    "guesses": [
+      {
+        "question": "If yes, please explain.",
+        "note": "If yes, please explain. (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "In the past two years, have you or your spouse made any contributions to a U.S. political candidate (i.e., federal, state or local)? If yes, please list the contributions.",
+        "note": "In the past two years, have you or your spouse made any contributions to a U.S. political candidate (i.e., federal, state or local)? If yes, please list the contributions. (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Lexington Medical, Inc.:dc6d2f6afe",
+    "company": "Lexington Medical, Inc.",
+    "role": "Embedded Software Engineer",
+    "url": "https://job-boards.greenhouse.io/lexingtonmedical/jobs/5419363008",
+    "ats": "greenhouse",
+    "shot": "lexingtonmedical_5419363008.png",
+    "ts": 1789173989.153524,
+    "guesses": [
+      {
+        "question": "What was the range of your undergraduate GPA, based on 4.0 scale?",
+        "note": "What was the range of your undergraduate GPA, based on 4.0 scale? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "3.9 or above",
+          "3.6-3.8",
+          "Below 3.6"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Instabase:d2a6e0b11f",
+    "company": "Instabase",
+    "role": "Software Engineer - Early Careers",
+    "url": "https://job-boards.greenhouse.io/instabase/jobs/8783218002",
+    "ats": "greenhouse",
+    "shot": "instabase_8783218002.png",
+    "ts": 1789174122.7681699,
+    "guesses": [
+      {
+        "question": "Target Start Date",
+        "note": "Target Start Date (guessed 'June 2026')",
+        "learnable": true,
+        "options": [
+          "June 2026",
+          "July 2026"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Techstars:fb2df4a7fc",
+    "company": "Techstars",
+    "role": "Backend Engineer",
+    "url": "https://job-boards.greenhouse.io/techstars57/jobs/8790116002",
+    "ats": "greenhouse",
+    "shot": "techstars57_8790116002.png",
+    "ts": 1789174593.9629629,
+    "guesses": [
+      {
+        "question": "What is your desired compensation?",
+        "note": "What is your desired compensation? (guessed '$50,000 - $70,000')",
+        "learnable": true,
+        "options": [
+          "$50,000 - $70,000",
+          "$70,000 - $90,000",
+          "$90,000 - $110,000",
+          "$110,000 - $130,000",
+          "$130,000 - $150,000",
+          "$150,000 - $170,000",
+          "$170,000 - $190,000",
+          "$190,000 - $210,000",
+          "$230,000 - $250,000",
+          "$250,000+"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:M3:8cd9d229f4",
+    "company": "M3",
+    "role": "Senior Agentic Software Engineer",
+    "url": "https://job-boards.greenhouse.io/m3/jobs/7985832003",
+    "ats": "greenhouse",
+    "shot": "m3_7985832003.png",
+    "ts": 1789177164.100141,
+    "guesses": [
+      {
+        "question": "Which AI/LLM models have you worked with for development?",
+        "note": "Which AI/LLM models have you worked with for development? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Conga:b2ca80b4c2",
+    "company": "Conga",
+    "role": "Staff Software Engineer, DevOps",
+    "url": "https://job-boards.greenhouse.io/conga/jobs/5234834007",
+    "ats": "greenhouse",
+    "shot": "conga_5234834007.png",
+    "ts": 1789177632.425388,
+    "guesses": [
+      {
+        "question": "State/Region",
+        "note": "State/Region (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "Are you related to anyone to who works at Conga?",
+        "note": "Are you related to anyone to who works at Conga? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Are you related to anyone to who works at Conga?",
+        "note": "Are you related to anyone to who works at Conga? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Are you related to anyone to who works at Conga?",
+        "note": "Are you related to anyone to who works at Conga? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Scout Motors:ee4c29b565",
+    "company": "Scout Motors",
+    "role": "Senior Software Engineer-Backend",
+    "url": "https://job-boards.greenhouse.io/scoutmotors/jobs/5181606007",
+    "ats": "greenhouse",
+    "shot": "scoutmotors_5181606007.png",
+    "ts": 1789178108.185568,
+    "guesses": [
+      {
+        "question": "This role is based out of the Scout Motors location in Fremont, California. Employees must live within 60 miles of the site for commuting. If you are not currently within that distance, relocation may be required. Please select the option that best describes your current situation:",
+        "note": "This role is based out of the Scout Motors location in Fremont, California. Employees must live within 60 miles of the site for commuting. If you are not currently within that distance, relocation may be required. Please select the option that best describes your current situation: (guessed 'I live within 60 miles of the Fremont, C')",
+        "learnable": true,
+        "options": [
+          "I live within 60 miles of the Fremont, CA location.",
+          "I do not live within 60 miles but am willing to voluntarily relocate within 3 months of my start date.",
+          "I do not live within 60 miles and will NOT relocate within 3 months of my start date."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Cognitiv:c72482f15e",
+    "company": "Cognitiv",
+    "role": "Senior Software Engineer, Backend",
+    "url": "https://job-boards.greenhouse.io/cognitiv/jobs/4398608009",
+    "ats": "greenhouse",
+    "shot": "cognitiv_4398608009.png",
+    "ts": 1789180042.431011,
+    "guesses": [
+      {
+        "question": "Why Cognitiv? Why are you interested in this role with us?",
+        "note": "Why Cognitiv? Why are you interested in this role with us? (cover-letter template — personalize?)",
+        "learnable": false,
+        "options": []
+      },
+      {
+        "question": "Which best describes how you use AI in your work today?",
+        "note": "Which best describes how you use AI in your work today? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Architect — I've built systems with AI that others rely on",
+          "Builder — AI is embedded in my core work with repeatable processes",
+          "Experimenter — I'm actively trying AI tools but haven't built anything systematic yet",
+          "Aware — I follow the space but don't actively use AI in my day-to-day",
+          "Traditional — I rely primarily on human-driven workflows"
+        ]
+      },
+      {
+        "question": "The base salary for this role is $160,000 - $210,000 USD + Equity. Does this align with your compensation expectations?",
+        "note": "The base salary for this role is $160,000 - $210,000 USD + Equity. Does this align with your compensation expectations? (guessed 'No')",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Which best describes how you use AI in your work today?",
+        "note": "Which best describes how you use AI in your work today? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Architect — I've built systems with AI that others rely on",
+          "Builder — AI is embedded in my core work with repeatable processes",
+          "Experimenter — I'm actively trying AI tools but haven't built anything systematic yet",
+          "Aware — I follow the space but don't actively use AI in my day-to-day",
+          "Traditional — I rely primarily on human-driven workflows"
+        ]
+      },
+      {
+        "question": "Which best describes how you use AI in your work today?",
+        "note": "Which best describes how you use AI in your work today? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Architect — I've built systems with AI that others rely on",
+          "Builder — AI is embedded in my core work with repeatable processes",
+          "Experimenter — I'm actively trying AI tools but haven't built anything systematic yet",
+          "Aware — I follow the space but don't actively use AI in my day-to-day",
+          "Traditional — I rely primarily on human-driven workflows"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Blend:4b24581e1c",
+    "company": "Blend",
+    "role": "Software Engineer - Platform Foundation",
+    "url": "https://job-boards.greenhouse.io/blend/jobs/6190338004",
+    "ats": "greenhouse",
+    "shot": "blend_6190338004.png",
+    "ts": 1789180159.551918,
+    "guesses": [
+      {
+        "question": "How did you hear about us?",
+        "note": "How did you hear about us? (guessed 'Other')",
+        "learnable": true,
+        "options": [
+          "Employee Referral",
+          "Event",
+          "Social Channels",
+          "Job Board",
+          "Other"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Morgan & Morgan, P.A.:bd34d19755",
+    "company": "Morgan & Morgan, P.A.",
+    "role": "Machine Learning Software Engineer",
+    "url": "https://job-boards.greenhouse.io/morganmorganjobsapplynow/jobs/6188319004",
+    "ats": "greenhouse",
+    "shot": "morganmorganjobsapplynow_6188319004.png",
+    "ts": 1789181482.788234,
+    "guesses": [
+      {
+        "question": "Do you have any immediate family members currently or previously employed by Morgan & Morgan? If yes, please list your family member(s).",
+        "note": "Do you have any immediate family members currently or previously employed by Morgan & Morgan? If yes, please list your family member(s). (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "Are you within a commutable distance from this Morgan & Morgan office (Brooklyn)?",
+        "note": "Are you within a commutable distance from this Morgan & Morgan office (Brooklyn)? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Are you within a commutable distance from this Morgan & Morgan office (Brooklyn)?",
+        "note": "Are you within a commutable distance from this Morgan & Morgan office (Brooklyn)? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Are you within a commutable distance from this Morgan & Morgan office (Brooklyn)?",
+        "note": "Are you within a commutable distance from this Morgan & Morgan office (Brooklyn)? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Absurd Ventures:03c46f96fb",
+    "company": "Absurd Ventures",
+    "role": "Software Engineer, Cinematic Tools",
+    "url": "https://job-boards.greenhouse.io/absurdventures/jobs/5234740007",
+    "ats": "greenhouse",
+    "shot": "absurdventures_5234740007.png",
+    "ts": 1789181962.4225879,
+    "guesses": [
+      {
+        "question": "How many games have you shipped?",
+        "note": "How many games have you shipped? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "Are you located in the Los Angeles area?",
+        "note": "Are you located in the Los Angeles area? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Are you located in the Los Angeles area?",
+        "note": "Are you located in the Los Angeles area? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Are you located in the Los Angeles area?",
+        "note": "Are you located in the Los Angeles area? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Which engines do you have experience with?",
+        "note": "Which engines do you have experience with? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Unity",
+          "Unreal 4",
+          "Unreal 5",
+          "Other",
+          "None"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:NewsBreak:4beb0e430c",
+    "company": "NewsBreak",
+    "role": "Software Engineer, Ads Platform",
+    "url": "https://job-boards.greenhouse.io/newsbreak/jobs/4712174006",
+    "ats": "greenhouse",
+    "shot": "newsbreak_4712174006.png",
+    "ts": 1789182443.298749,
+    "guesses": [
+      {
+        "question": "Do you have experience with ad-serving technologies or digital advertising platforms?",
+        "note": "Do you have experience with ad-serving technologies or digital advertising platforms? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Do you have experience with ad-serving technologies or digital advertising platforms?",
+        "note": "Do you have experience with ad-serving technologies or digital advertising platforms? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Do you have experience with ad-serving technologies or digital advertising platforms?",
+        "note": "Do you have experience with ad-serving technologies or digital advertising platforms? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Vestmark, Inc.:a8dd6c531a",
+    "company": "Vestmark, Inc.",
+    "role": "Senior Java Software Engineer",
+    "url": "https://job-boards.greenhouse.io/vestmark/jobs/8171924",
+    "ats": "greenhouse",
+    "shot": "vestmark_8171924.png",
+    "ts": 1789183179.644524,
+    "guesses": [
+      {
+        "question": "How many years of Java development experience?",
+        "note": "How many years of Java development experience? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Abnormal:c1f03d4af3",
+    "company": "Abnormal",
+    "role": "Software Engineer II - Insider Risk",
+    "url": "https://abnormal.ai/careers/jobs/7992780003?gh_jid=7992780003",
+    "ats": "greenhouse",
+    "shot": "abnormalsecurity_7992780003.png",
+    "ts": 1789184333.346294,
+    "guesses": [
+      {
+        "question": "Are you currently an employee or contractor at Abnormal? (if Yes, please add your Abnormal email in the email section of the application page)",
+        "note": "Are you currently an employee or contractor at Abnormal? (if Yes, please add your Abnormal email in the email section of the application page) (guessed 'No')",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "If yes, please select your previous employment type?",
+        "note": "If yes, please select your previous employment type? (guessed 'Employee')",
+        "learnable": true,
+        "options": [
+          "Employee",
+          "Contractor"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Rocket Lab Corporation:650337fb0d",
+    "company": "Rocket Lab Corporation",
+    "role": "Flight Software Engineer II",
+    "url": "https://job-boards.greenhouse.io/rocketlab/jobs/7983815003",
+    "ats": "greenhouse",
+    "shot": "rocketlab_7983815003.png",
+    "ts": 1789184349.418999,
+    "guesses": [
+      {
+        "question": "Are you proficient in C and C++ programming languages?",
+        "note": "Are you proficient in C and C++ programming languages? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Do you have experience in embedded software development? If yes, please indicate all that apply:",
+        "note": "Do you have experience in embedded software development? If yes, please indicate all that apply: (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes, professional experience",
+          "Yes, academic projects",
+          "Yes, personal projects",
+          "No experience"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Hungryroot:ac6b2ecba2",
+    "company": "Hungryroot",
+    "role": "Senior Backend Software Engineer",
+    "url": "https://job-boards.greenhouse.io/hungryroot/jobs/6186776004",
+    "ats": "greenhouse",
+    "shot": "hungryroot_6186776004.png",
+    "ts": 1789186121.7387571,
+    "guesses": [
+      {
+        "question": "Which web frameworks do you have experience in? (IE, Django, FastAPI, Flask, etc)",
+        "note": "Which web frameworks do you have experience in? (IE, Django, FastAPI, Flask, etc) (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "Do you have experience designing and extending RESTful APIs? If so, please briefly explain.",
+        "note": "Do you have experience designing and extending RESTful APIs? If so, please briefly explain. (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "How have you used AI-powered development tools (Cursor, Claude Code, etc.) in your day-to-day workflow?",
+        "note": "How have you used AI-powered development tools (Cursor, Claude Code, etc.) in your day-to-day workflow? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "Why are you excited about joining the team at Hungryroot?",
+        "note": "Why are you excited about joining the team at Hungryroot? (cover-letter template — personalize?)",
+        "learnable": false,
+        "options": []
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Realtor.com Careers:68479a62d5",
+    "company": "Realtor.com Careers",
+    "role": "Senior Staff Software Engineer - Avail",
+    "url": "https://boards.greenhouse.io/rdccareers/jobs/7992706003?gh_jid=7992706003",
+    "ats": "greenhouse",
+    "shot": "rdccareers_7992706003.png",
+    "ts": 1789187151.781887,
+    "guesses": [
+      {
+        "question": "Are you currently local to the office location in which this job is posted or willing to relocate prior to your start date?",
+        "note": "Are you currently local to the office location in which this job is posted or willing to relocate prior to your start date? (guessed 'No')",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Rothera:fa865e05b8",
+    "company": "Rothera",
+    "role": "Senior Associate Software Engineer - Frontend",
+    "url": "https://job-boards.greenhouse.io/rotheramarketsllc/jobs/4401230009",
+    "ats": "greenhouse",
+    "shot": "rotheramarketsllc_4401230009.png",
+    "ts": 1789197627.052109,
+    "guesses": [
+      {
+        "question": "Have you designed, built, or maintained data-dense applications (e.g., dashboards, admin portals, analytics tools, or complex data tables)?",
+        "note": "Have you designed, built, or maintained data-dense applications (e.g., dashboards, admin portals, analytics tools, or complex data tables)? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Have you designed, built, or maintained data-dense applications (e.g., dashboards, admin portals, analytics tools, or complex data tables)?",
+        "note": "Have you designed, built, or maintained data-dense applications (e.g., dashboards, admin portals, analytics tools, or complex data tables)? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Have you designed, built, or maintained data-dense applications (e.g., dashboards, admin portals, analytics tools, or complex data tables)?",
+        "note": "Have you designed, built, or maintained data-dense applications (e.g., dashboards, admin portals, analytics tools, or complex data tables)? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Simple Technology Solutions:b10432ae3a",
+    "company": "Simple Technology Solutions",
+    "role": "Senior Software Engineer (Data Analytics)",
+    "url": "https://job-boards.greenhouse.io/simpletechnologysolutions/jobs/6186902004",
+    "ats": "greenhouse",
+    "shot": "simpletechnologysolutions_6186902004.png",
+    "ts": 1789199009.52912,
+    "guesses": [
+      {
+        "question": "Are you currently a part of the STS Apprenticeship Program?",
+        "note": "Are you currently a part of the STS Apprenticeship Program? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Are you currently a part of the STS Apprenticeship Program?",
+        "note": "Are you currently a part of the STS Apprenticeship Program? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Are you currently a part of the STS Apprenticeship Program?",
+        "note": "Are you currently a part of the STS Apprenticeship Program? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Crunchyroll, LLC:e8e9f70bbe",
+    "company": "Crunchyroll, LLC",
+    "role": "Senior Software Engineer, Infrastructure Engineering",
+    "url": "https://boards.greenhouse.io/crunchyroll/jobs/8168263?gh_jid=8168263",
+    "ats": "greenhouse",
+    "shot": "crunchyroll_8168263.png",
+    "ts": 1789201317.398463,
+    "guesses": [
+      {
+        "question": "Do you have experience managing global traffic using Cloudflare or other traffic managing tools? (DNS, CDN, etc.)",
+        "note": "Do you have experience managing global traffic using Cloudflare or other traffic managing tools? (DNS, CDN, etc.) (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Lodestar:edf9317079",
+    "company": "Lodestar",
+    "role": "Software Engineer I: Perception",
+    "url": "https://job-boards.eu.greenhouse.io/lodestarspace/jobs/4969597101",
+    "ats": "greenhouse",
+    "shot": "lodestarspace_4969597101.png",
+    "ts": 1789202748.26353,
+    "guesses": [
+      {
+        "question": "What citizenship(s) do you hold or have previously held? Please select all that apply.",
+        "note": "What citizenship(s) do you hold or have previously held? Please select all that apply. (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "United Kingdom",
+          "United States",
+          "Afghanistan",
+          "Albania",
+          "Algeria",
+          "Andorra",
+          "Angola",
+          "Antigua and Barbuda",
+          "Argentina",
+          "Armenia",
+          "Australia",
+          "Austria",
+          "Azerbaijan",
+          "The Bahamas",
+          "Bahrain",
+          "Bangladesh",
+          "Barbados",
+          "Belarus",
+          "Belgium",
+          "Belize",
+          "Benin",
+          "Bhutan",
+          "Bolivia",
+          "Bosnia and Herzegovina",
+          "Botswana",
+          "Brazil",
+          "Brunei",
+          "Bulgaria",
+          "Burkina Faso",
+          "Burundi",
+          "Cabo Verde",
+          "Cambodia",
+          "Cameroon",
+          "Canada",
+          "Central African Republic",
+          "Chad",
+          "Chile",
+          "China",
+          "Colombia",
+          "Comoros",
+          "Congo, Democratic Republic of the",
+          "Congo, Republic of the",
+          "Costa Rica",
+          "Côte d’Ivoire",
+          "Croatia",
+          "Cuba",
+          "Cyprus",
+          "Czech Republic",
+          "Denmark",
+          "Djibouti",
+          "Dominica",
+          "Dominican Republic",
+          "East Timor (Timor-Leste)",
+          "Ecuador",
+          "Egypt",
+          "El Salvador",
+          "Equatorial Guinea",
+          "Eritrea",
+          "Estonia",
+          "Eswatini",
+          "Ethiopia",
+          "Fiji",
+          "Finland",
+          "France",
+          "Gabon",
+          "The Gambia",
+          "Georgia",
+          "Germany",
+          "Ghana",
+          "Greece",
+          "Grenada",
+          "Guatemala",
+          "Guinea",
+          "Guinea-Bissau",
+          "Guyana",
+          "Haiti",
+          "Honduras",
+          "Hungary",
+          "Iceland",
+          "India",
+          "Indonesia",
+          "Iran",
+          "Iraq",
+          "Ireland",
+          "Israel",
+          "Italy",
+          "Jamaica",
+          "Japan",
+          "Jordan",
+          "Kazakhstan",
+          "Kenya",
+          "Kiribati",
+          "Korea, North",
+          "Korea, South",
+          "Kosovo",
+          "Kuwait",
+          "Kyrgyzstan",
+          "Laos",
+          "Latvia",
+          "Lebanon",
+          "Lesotho",
+          "Liberia",
+          "Libya",
+          "Liechtenstein",
+          "Lithuania",
+          "Luxembourg",
+          "Madagascar",
+          "Malawi",
+          "Malaysia",
+          "Maldives",
+          "Mali",
+          "Malta",
+          "Marshall Islands",
+          "Mauritania",
+          "Mauritius",
+          "Mexico",
+          "Micronesia, Federated States of",
+          "Moldova",
+          "Monaco",
+          "Mongolia",
+          "Montenegro",
+          "Morocco",
+          "Mozambique",
+          "Myanmar (Burma)",
+          "Namibia",
+          "Nauru",
+          "Nepal",
+          "Netherlands",
+          "New Zealand",
+          "Nicaragua",
+          "Niger",
+          "Nigeria",
+          "North Macedonia",
+          "Norway",
+          "Oman",
+          "Pakistan",
+          "Palau",
+          "Panama",
+          "Papua New Guinea",
+          "Paraguay",
+          "Peru",
+          "Philippines",
+          "Poland",
+          "Portugal",
+          "Qatar",
+          "Romania",
+          "Russia",
+          "Rwanda",
+          "Saint Kitts and Nevis",
+          "Saint Lucia",
+          "Saint Vincent and the Grenadines",
+          "Samoa",
+          "San Marino",
+          "Sao Tome and Principe",
+          "Saudi Arabia",
+          "Senegal",
+          "Serbia",
+          "Seychelles",
+          "Sierra Leone",
+          "Singapore",
+          "Slovakia",
+          "Slovenia",
+          "Solomon Islands",
+          "Somalia",
+          "South Africa",
+          "Spain",
+          "Sri Lanka",
+          "Sudan",
+          "Suriname",
+          "Sweden",
+          "Switzerland",
+          "Syria",
+          "Taiwan",
+          "Tajikistan",
+          "Tanzania",
+          "Thailand",
+          "Togo",
+          "Tonga",
+          "Trinidad and Tobago",
+          "Tunisia",
+          "Turkey",
+          "Turkmenistan",
+          "Tuvalu",
+          "Uganda",
+          "Ukraine",
+          "United Arab Emirates",
+          "Uruguay",
+          "Uzbekistan",
+          "Vanuatu",
+          "Vatican City",
+          "Venezuela",
+          "Vietnam",
+          "Yemen",
+          "Zambia",
+          "Zimbabwe"
+        ]
+      },
+      {
+        "question": "What citizenship(s) do you hold or have previously held? Please select all that apply.",
+        "note": "What citizenship(s) do you hold or have previously held? Please select all that apply. (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "United Kingdom",
+          "United States",
+          "Afghanistan",
+          "Albania",
+          "Algeria",
+          "Andorra",
+          "Angola",
+          "Antigua and Barbuda",
+          "Argentina",
+          "Armenia",
+          "Australia",
+          "Austria",
+          "Azerbaijan",
+          "The Bahamas",
+          "Bahrain",
+          "Bangladesh",
+          "Barbados",
+          "Belarus",
+          "Belgium",
+          "Belize",
+          "Benin",
+          "Bhutan",
+          "Bolivia",
+          "Bosnia and Herzegovina",
+          "Botswana",
+          "Brazil",
+          "Brunei",
+          "Bulgaria",
+          "Burkina Faso",
+          "Burundi",
+          "Cabo Verde",
+          "Cambodia",
+          "Cameroon",
+          "Canada",
+          "Central African Republic",
+          "Chad",
+          "Chile",
+          "China",
+          "Colombia",
+          "Comoros",
+          "Congo, Democratic Republic of the",
+          "Congo, Republic of the",
+          "Costa Rica",
+          "Côte d’Ivoire",
+          "Croatia",
+          "Cuba",
+          "Cyprus",
+          "Czech Republic",
+          "Denmark",
+          "Djibouti",
+          "Dominica",
+          "Dominican Republic",
+          "East Timor (Timor-Leste)",
+          "Ecuador",
+          "Egypt",
+          "El Salvador",
+          "Equatorial Guinea",
+          "Eritrea",
+          "Estonia",
+          "Eswatini",
+          "Ethiopia",
+          "Fiji",
+          "Finland",
+          "France",
+          "Gabon",
+          "The Gambia",
+          "Georgia",
+          "Germany",
+          "Ghana",
+          "Greece",
+          "Grenada",
+          "Guatemala",
+          "Guinea",
+          "Guinea-Bissau",
+          "Guyana",
+          "Haiti",
+          "Honduras",
+          "Hungary",
+          "Iceland",
+          "India",
+          "Indonesia",
+          "Iran",
+          "Iraq",
+          "Ireland",
+          "Israel",
+          "Italy",
+          "Jamaica",
+          "Japan",
+          "Jordan",
+          "Kazakhstan",
+          "Kenya",
+          "Kiribati",
+          "Korea, North",
+          "Korea, South",
+          "Kosovo",
+          "Kuwait",
+          "Kyrgyzstan",
+          "Laos",
+          "Latvia",
+          "Lebanon",
+          "Lesotho",
+          "Liberia",
+          "Libya",
+          "Liechtenstein",
+          "Lithuania",
+          "Luxembourg",
+          "Madagascar",
+          "Malawi",
+          "Malaysia",
+          "Maldives",
+          "Mali",
+          "Malta",
+          "Marshall Islands",
+          "Mauritania",
+          "Mauritius",
+          "Mexico",
+          "Micronesia, Federated States of",
+          "Moldova",
+          "Monaco",
+          "Mongolia",
+          "Montenegro",
+          "Morocco",
+          "Mozambique",
+          "Myanmar (Burma)",
+          "Namibia",
+          "Nauru",
+          "Nepal",
+          "Netherlands",
+          "New Zealand",
+          "Nicaragua",
+          "Niger",
+          "Nigeria",
+          "North Macedonia",
+          "Norway",
+          "Oman",
+          "Pakistan",
+          "Palau",
+          "Panama",
+          "Papua New Guinea",
+          "Paraguay",
+          "Peru",
+          "Philippines",
+          "Poland",
+          "Portugal",
+          "Qatar",
+          "Romania",
+          "Russia",
+          "Rwanda",
+          "Saint Kitts and Nevis",
+          "Saint Lucia",
+          "Saint Vincent and the Grenadines",
+          "Samoa",
+          "San Marino",
+          "Sao Tome and Principe",
+          "Saudi Arabia",
+          "Senegal",
+          "Serbia",
+          "Seychelles",
+          "Sierra Leone",
+          "Singapore",
+          "Slovakia",
+          "Slovenia",
+          "Solomon Islands",
+          "Somalia",
+          "South Africa",
+          "Spain",
+          "Sri Lanka",
+          "Sudan",
+          "Suriname",
+          "Sweden",
+          "Switzerland",
+          "Syria",
+          "Taiwan",
+          "Tajikistan",
+          "Tanzania",
+          "Thailand",
+          "Togo",
+          "Tonga",
+          "Trinidad and Tobago",
+          "Tunisia",
+          "Turkey",
+          "Turkmenistan",
+          "Tuvalu",
+          "Uganda",
+          "Ukraine",
+          "United Arab Emirates",
+          "Uruguay",
+          "Uzbekistan",
+          "Vanuatu",
+          "Vatican City",
+          "Venezuela",
+          "Vietnam",
+          "Yemen",
+          "Zambia",
+          "Zimbabwe"
+        ]
+      },
+      {
+        "question": "What citizenship(s) do you hold or have previously held? Please select all that apply.",
+        "note": "What citizenship(s) do you hold or have previously held? Please select all that apply. (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "United Kingdom",
+          "United States",
+          "Afghanistan",
+          "Albania",
+          "Algeria",
+          "Andorra",
+          "Angola",
+          "Antigua and Barbuda",
+          "Argentina",
+          "Armenia",
+          "Australia",
+          "Austria",
+          "Azerbaijan",
+          "The Bahamas",
+          "Bahrain",
+          "Bangladesh",
+          "Barbados",
+          "Belarus",
+          "Belgium",
+          "Belize",
+          "Benin",
+          "Bhutan",
+          "Bolivia",
+          "Bosnia and Herzegovina",
+          "Botswana",
+          "Brazil",
+          "Brunei",
+          "Bulgaria",
+          "Burkina Faso",
+          "Burundi",
+          "Cabo Verde",
+          "Cambodia",
+          "Cameroon",
+          "Canada",
+          "Central African Republic",
+          "Chad",
+          "Chile",
+          "China",
+          "Colombia",
+          "Comoros",
+          "Congo, Democratic Republic of the",
+          "Congo, Republic of the",
+          "Costa Rica",
+          "Côte d’Ivoire",
+          "Croatia",
+          "Cuba",
+          "Cyprus",
+          "Czech Republic",
+          "Denmark",
+          "Djibouti",
+          "Dominica",
+          "Dominican Republic",
+          "East Timor (Timor-Leste)",
+          "Ecuador",
+          "Egypt",
+          "El Salvador",
+          "Equatorial Guinea",
+          "Eritrea",
+          "Estonia",
+          "Eswatini",
+          "Ethiopia",
+          "Fiji",
+          "Finland",
+          "France",
+          "Gabon",
+          "The Gambia",
+          "Georgia",
+          "Germany",
+          "Ghana",
+          "Greece",
+          "Grenada",
+          "Guatemala",
+          "Guinea",
+          "Guinea-Bissau",
+          "Guyana",
+          "Haiti",
+          "Honduras",
+          "Hungary",
+          "Iceland",
+          "India",
+          "Indonesia",
+          "Iran",
+          "Iraq",
+          "Ireland",
+          "Israel",
+          "Italy",
+          "Jamaica",
+          "Japan",
+          "Jordan",
+          "Kazakhstan",
+          "Kenya",
+          "Kiribati",
+          "Korea, North",
+          "Korea, South",
+          "Kosovo",
+          "Kuwait",
+          "Kyrgyzstan",
+          "Laos",
+          "Latvia",
+          "Lebanon",
+          "Lesotho",
+          "Liberia",
+          "Libya",
+          "Liechtenstein",
+          "Lithuania",
+          "Luxembourg",
+          "Madagascar",
+          "Malawi",
+          "Malaysia",
+          "Maldives",
+          "Mali",
+          "Malta",
+          "Marshall Islands",
+          "Mauritania",
+          "Mauritius",
+          "Mexico",
+          "Micronesia, Federated States of",
+          "Moldova",
+          "Monaco",
+          "Mongolia",
+          "Montenegro",
+          "Morocco",
+          "Mozambique",
+          "Myanmar (Burma)",
+          "Namibia",
+          "Nauru",
+          "Nepal",
+          "Netherlands",
+          "New Zealand",
+          "Nicaragua",
+          "Niger",
+          "Nigeria",
+          "North Macedonia",
+          "Norway",
+          "Oman",
+          "Pakistan",
+          "Palau",
+          "Panama",
+          "Papua New Guinea",
+          "Paraguay",
+          "Peru",
+          "Philippines",
+          "Poland",
+          "Portugal",
+          "Qatar",
+          "Romania",
+          "Russia",
+          "Rwanda",
+          "Saint Kitts and Nevis",
+          "Saint Lucia",
+          "Saint Vincent and the Grenadines",
+          "Samoa",
+          "San Marino",
+          "Sao Tome and Principe",
+          "Saudi Arabia",
+          "Senegal",
+          "Serbia",
+          "Seychelles",
+          "Sierra Leone",
+          "Singapore",
+          "Slovakia",
+          "Slovenia",
+          "Solomon Islands",
+          "Somalia",
+          "South Africa",
+          "Spain",
+          "Sri Lanka",
+          "Sudan",
+          "Suriname",
+          "Sweden",
+          "Switzerland",
+          "Syria",
+          "Taiwan",
+          "Tajikistan",
+          "Tanzania",
+          "Thailand",
+          "Togo",
+          "Tonga",
+          "Trinidad and Tobago",
+          "Tunisia",
+          "Turkey",
+          "Turkmenistan",
+          "Tuvalu",
+          "Uganda",
+          "Ukraine",
+          "United Arab Emirates",
+          "Uruguay",
+          "Uzbekistan",
+          "Vanuatu",
+          "Vatican City",
+          "Venezuela",
+          "Vietnam",
+          "Yemen",
+          "Zambia",
+          "Zimbabwe"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Workstream:18d3231c65",
+    "company": "Workstream",
+    "role": "Software Engineer (Full Stack)",
+    "url": "https://job-boards.greenhouse.io/workstream/jobs/6184097004",
+    "ats": "greenhouse",
+    "shot": "workstream_6184097004.png",
+    "ts": 1789202895.785242,
+    "guesses": [
+      {
+        "question": "What city and state do you currently reside in?",
+        "note": "What city and state do you currently reside in? (guessed 'Lehi, UT or surrounding area')",
+        "learnable": true,
+        "options": [
+          "Lehi, UT or surrounding area",
+          "Other location in Utah",
+          "Outside of Utah"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Baton (A Ryder Technology Lab):28620a33f1",
+    "company": "Baton (A Ryder Technology Lab)",
+    "role": "Software Engineer - Full Stack, Product Engineering",
+    "url": "https://job-boards.greenhouse.io/baton/jobs/5048849007",
+    "ats": "greenhouse",
+    "shot": "baton_5048849007.png",
+    "ts": 1789203710.150097,
+    "guesses": [
+      {
+        "question": "Do you have at least 1 or more years of experience coding with React?",
+        "note": "Do you have at least 1 or more years of experience coding with React? (guessed 'No')",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Scout Motors:d3de25bfd1",
+    "company": "Scout Motors",
+    "role": "Staff Software Engineer, Backend (Digital Products)",
+    "url": "https://job-boards.greenhouse.io/scoutmotors/jobs/5233340007",
+    "ats": "greenhouse",
+    "shot": "scoutmotors_5233340007.png",
+    "ts": 1789203965.952662,
+    "guesses": [
+      {
+        "question": "This role is based out of the Scout Motors location in Fremont, California. Employees must live within 60 miles of the site for commuting. If you are not currently within that distance, relocation may be required. Relocation assistance is NOT available for this role. Please select the option that best describes your current situation:",
+        "note": "This role is based out of the Scout Motors location in Fremont, California. Employees must live within 60 miles of the site for commuting. If you are not currently within that distance, relocation may be required. Relocation assistance is NOT available for this role. Please select the option that best describes your current situation: (guessed 'I live within 60 miles of the Fremont, C')",
+        "learnable": true,
+        "options": [
+          "I live within 60 miles of the Fremont, CA location.",
+          "I do not live within 60 miles but am willing to voluntarily relocate within 3 months of my start date.",
+          "I do not live within 60 miles and will NOT relocate within 3 months of my start date."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Domino:c62f63ba77",
+    "company": "Domino",
+    "role": "Software Engineer - New Grad, 2027",
+    "url": "https://app.careerpuck.com/job-board/domino-data-lab/job/7992556?gh_jid=7992556",
+    "ats": "greenhouse",
+    "shot": "dominodatalab_7992556.png",
+    "ts": 1789208419.559278,
+    "guesses": [
+      {
+        "question": "Are you graduating in Spring 2027?",
+        "note": "Are you graduating in Spring 2027? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Point of Data Transfer",
+        "note": "Point of Data Transfer (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Acknowledge/Confirm"
+        ]
+      },
+      {
+        "question": "Depending on your previous experience, Domino may choose to consider you for other positions within the company. Do you allow for Domino to use the information submitted in this application for that purpose?",
+        "note": "Depending on your previous experience, Domino may choose to consider you for other positions within the company. Do you allow for Domino to use the information submitted in this application for that purpose? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Are you graduating in Spring 2027?",
+        "note": "Are you graduating in Spring 2027? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Point of Data Transfer",
+        "note": "Point of Data Transfer (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Acknowledge/Confirm"
+        ]
+      },
+      {
+        "question": "Depending on your previous experience, Domino may choose to consider you for other positions within the company. Do you allow for Domino to use the information submitted in this application for that purpose?",
+        "note": "Depending on your previous experience, Domino may choose to consider you for other positions within the company. Do you allow for Domino to use the information submitted in this application for that purpose? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Are you graduating in Spring 2027?",
+        "note": "Are you graduating in Spring 2027? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Point of Data Transfer",
+        "note": "Point of Data Transfer (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Acknowledge/Confirm"
+        ]
+      },
+      {
+        "question": "Depending on your previous experience, Domino may choose to consider you for other positions within the company. Do you allow for Domino to use the information submitted in this application for that purpose?",
+        "note": "Depending on your previous experience, Domino may choose to consider you for other positions within the company. Do you allow for Domino to use the information submitted in this application for that purpose? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Bicycle Health:f0a092632e",
+    "company": "Bicycle Health",
+    "role": "Mid-Level Full Stack Software Engineer",
+    "url": "https://bicyclehealth.com/careers-opportunities?gh_jid=6144451004",
+    "ats": "greenhouse",
+    "shot": "bicyclehealth_6144451004.png",
+    "ts": 1789211800.1512802,
+    "guesses": [
+      {
+        "question": "What about Bicycle Health’s mission resonates most with you?",
+        "note": "What about Bicycle Health’s mission resonates most with you? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "What is the most impactful project you have worked on recently? What was your role and what was the impact? Please include technical details.",
+        "note": "What is the most impactful project you have worked on recently? What was your role and what was the impact? Please include technical details. (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Scout Motors:a247d80964",
+    "company": "Scout Motors",
+    "role": "Senior Software Engineer, Front End (Customer Experience)",
+    "url": "https://job-boards.greenhouse.io/scoutmotors/jobs/5233920007",
+    "ats": "greenhouse",
+    "shot": "scoutmotors_5233920007.png",
+    "ts": 1789212350.301455,
+    "guesses": [
+      {
+        "question": "This role is based out of the Scout Motors location in Fremont, California. Employees must live within 60 miles of the site for commuting. If you are not currently within that distance, relocation may be required. Please select the option that best describes your current situation:",
+        "note": "This role is based out of the Scout Motors location in Fremont, California. Employees must live within 60 miles of the site for commuting. If you are not currently within that distance, relocation may be required. Please select the option that best describes your current situation: (guessed 'I live within 60 miles of the Fremont, C')",
+        "learnable": true,
+        "options": [
+          "I live within 60 miles of the Fremont, CA location.",
+          "I do not live within 60 miles but am willing to voluntarily relocate within 3 months of my start date.",
+          "I do not live within 60 miles and will NOT relocate within 3 months of my start date."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Kard Financial, Inc.:9a3cf68cfa",
+    "company": "Kard Financial, Inc.",
+    "role": "Senior Software Engineer II, Customer Experience",
+    "url": "https://job-boards.greenhouse.io/kardfinancialinc/jobs/4732546005",
+    "ats": "greenhouse",
+    "shot": "kardfinancialinc_4732546005.png",
+    "ts": 1789213225.411385,
+    "guesses": [
+      {
+        "question": "Which of the following, if any, most influenced your decision to apply to Kard?",
+        "note": "Which of the following, if any, most influenced your decision to apply to Kard? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "BuiltIn",
+          "Google Search",
+          "Employee Referral",
+          "Facebook",
+          "Indeed",
+          "Instagram",
+          "LinkedIn",
+          "AngleList/Wellfound",
+          "Glassdoor",
+          "VentureFizz",
+          "*Other"
+        ]
+      },
+      {
+        "question": "Which of the following, if any, most influenced your decision to apply to Kard?",
+        "note": "Which of the following, if any, most influenced your decision to apply to Kard? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "BuiltIn",
+          "Google Search",
+          "Employee Referral",
+          "Facebook",
+          "Indeed",
+          "Instagram",
+          "LinkedIn",
+          "AngleList/Wellfound",
+          "Glassdoor",
+          "VentureFizz",
+          "*Other"
+        ]
+      },
+      {
+        "question": "Which of the following, if any, most influenced your decision to apply to Kard?",
+        "note": "Which of the following, if any, most influenced your decision to apply to Kard? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "BuiltIn",
+          "Google Search",
+          "Employee Referral",
+          "Facebook",
+          "Indeed",
+          "Instagram",
+          "LinkedIn",
+          "AngleList/Wellfound",
+          "Glassdoor",
+          "VentureFizz",
+          "*Other"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Qube Research & Technologies:4c8efa5df6",
+    "company": "Qube Research & Technologies",
+    "role": "C++ Software Engineer - Core Trading Technology",
+    "url": "https://job-boards.greenhouse.io/quberesearchandtechnologies/jobs/8785351002",
+    "ats": "greenhouse",
+    "shot": "quberesearchandtechnologies_8785351002.png",
+    "ts": 1789214425.660516,
+    "guesses": [
+      {
+        "question": "Highest Diploma/qualification achieved",
+        "note": "Highest Diploma/qualification achieved (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Bachelor's Degree",
+          "BTech",
+          "Engineering Degree",
+          "High School",
+          "Master's Degree",
+          "MTech",
+          "PhD",
+          "Postdoc"
+        ]
+      },
+      {
+        "question": "Highest Diploma/qualification achieved",
+        "note": "Highest Diploma/qualification achieved (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Bachelor's Degree",
+          "BTech",
+          "Engineering Degree",
+          "High School",
+          "Master's Degree",
+          "MTech",
+          "PhD",
+          "Postdoc"
+        ]
+      },
+      {
+        "question": "Highest Diploma/qualification achieved",
+        "note": "Highest Diploma/qualification achieved (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Bachelor's Degree",
+          "BTech",
+          "Engineering Degree",
+          "High School",
+          "Master's Degree",
+          "MTech",
+          "PhD",
+          "Postdoc"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Scout Motors:da6aa81cc8",
+    "company": "Scout Motors",
+    "role": "Sr. Software Engineer, Backend (Digital Products – Service Intelligence)",
+    "url": "https://job-boards.greenhouse.io/scoutmotors/jobs/5234659007",
+    "ats": "greenhouse",
+    "shot": "scoutmotors_5234659007.png",
+    "ts": 1789214521.992051,
+    "guesses": [
+      {
+        "question": "This role is based out of the Scout Motors location in Fremont, California, and requires 3 days per week in the office, with regular in-person meetings and events. Employees must live within 60 miles of the site for commuting. If you are not currently within that distance, relocation may be required. Please select the option that best describes your current situation:",
+        "note": "This role is based out of the Scout Motors location in Fremont, California, and requires 3 days per week in the office, with regular in-person meetings and events. Employees must live within 60 miles of the site for commuting. If you are not currently within that distance, relocation may be required. Please select the option that best describes your current situation: (guessed 'I live within 60 miles of the Fremont, C')",
+        "learnable": true,
+        "options": [
+          "I live within 60 miles of the Fremont, CA location.",
+          "I do not live within 60 miles but am willing to voluntarily relocate within 3 months of my start date.",
+          "I do not live within 60 miles and will NOT relocate within 3 months of my start date."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Scout Motors:912ef4ab06",
+    "company": "Scout Motors",
+    "role": "Senior Staff Software Engineer, Front End (Customer Experience)",
+    "url": "https://job-boards.greenhouse.io/scoutmotors/jobs/5233924007",
+    "ats": "greenhouse",
+    "shot": "scoutmotors_5233924007.png",
+    "ts": 1789214612.4010549,
+    "guesses": [
+      {
+        "question": "This role is based out of the Scout Motors location in Fremont, California. Employees must live within 60 miles of the site for commuting. If you are not currently within that distance, relocation may be required. Please select the option that best describes your current situation:",
+        "note": "This role is based out of the Scout Motors location in Fremont, California. Employees must live within 60 miles of the site for commuting. If you are not currently within that distance, relocation may be required. Please select the option that best describes your current situation: (guessed 'I live within 60 miles of the Fremont, C')",
+        "learnable": true,
+        "options": [
+          "I live within 60 miles of the Fremont, CA location.",
+          "I do not live within 60 miles but am willing to voluntarily relocate within 3 months of my start date.",
+          "I do not live within 60 miles and will NOT relocate within 3 months of my start date."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Lodestar:e14f2f366d",
+    "company": "Lodestar",
+    "role": "Software Engineer I,II,III: Simulations",
+    "url": "https://job-boards.eu.greenhouse.io/lodestarspace/jobs/4969756101",
+    "ats": "greenhouse",
+    "shot": "lodestarspace_4969756101.png",
+    "ts": 1789215145.611661,
+    "guesses": [
+      {
+        "question": "What citizenship(s) do you hold or have previously held? Please select all that apply.",
+        "note": "What citizenship(s) do you hold or have previously held? Please select all that apply. (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "United Kingdom",
+          "United States",
+          "Afghanistan",
+          "Albania",
+          "Algeria",
+          "Andorra",
+          "Angola",
+          "Antigua and Barbuda",
+          "Argentina",
+          "Armenia",
+          "Australia",
+          "Austria",
+          "Azerbaijan",
+          "The Bahamas",
+          "Bahrain",
+          "Bangladesh",
+          "Barbados",
+          "Belarus",
+          "Belgium",
+          "Belize",
+          "Benin",
+          "Bhutan",
+          "Bolivia",
+          "Bosnia and Herzegovina",
+          "Botswana",
+          "Brazil",
+          "Brunei",
+          "Bulgaria",
+          "Burkina Faso",
+          "Burundi",
+          "Cabo Verde",
+          "Cambodia",
+          "Cameroon",
+          "Canada",
+          "Central African Republic",
+          "Chad",
+          "Chile",
+          "China",
+          "Colombia",
+          "Comoros",
+          "Congo, Democratic Republic of the",
+          "Congo, Republic of the",
+          "Costa Rica",
+          "Côte d’Ivoire",
+          "Croatia",
+          "Cuba",
+          "Cyprus",
+          "Czech Republic",
+          "Denmark",
+          "Djibouti",
+          "Dominica",
+          "Dominican Republic",
+          "East Timor (Timor-Leste)",
+          "Ecuador",
+          "Egypt",
+          "El Salvador",
+          "Equatorial Guinea",
+          "Eritrea",
+          "Estonia",
+          "Eswatini",
+          "Ethiopia",
+          "Fiji",
+          "Finland",
+          "France",
+          "Gabon",
+          "The Gambia",
+          "Georgia",
+          "Germany",
+          "Ghana",
+          "Greece",
+          "Grenada",
+          "Guatemala",
+          "Guinea",
+          "Guinea-Bissau",
+          "Guyana",
+          "Haiti",
+          "Honduras",
+          "Hungary",
+          "Iceland",
+          "India",
+          "Indonesia",
+          "Iran",
+          "Iraq",
+          "Ireland",
+          "Israel",
+          "Italy",
+          "Jamaica",
+          "Japan",
+          "Jordan",
+          "Kazakhstan",
+          "Kenya",
+          "Kiribati",
+          "Korea, North",
+          "Korea, South",
+          "Kosovo",
+          "Kuwait",
+          "Kyrgyzstan",
+          "Laos",
+          "Latvia",
+          "Lebanon",
+          "Lesotho",
+          "Liberia",
+          "Libya",
+          "Liechtenstein",
+          "Lithuania",
+          "Luxembourg",
+          "Madagascar",
+          "Malawi",
+          "Malaysia",
+          "Maldives",
+          "Mali",
+          "Malta",
+          "Marshall Islands",
+          "Mauritania",
+          "Mauritius",
+          "Mexico",
+          "Micronesia, Federated States of",
+          "Moldova",
+          "Monaco",
+          "Mongolia",
+          "Montenegro",
+          "Morocco",
+          "Mozambique",
+          "Myanmar (Burma)",
+          "Namibia",
+          "Nauru",
+          "Nepal",
+          "Netherlands",
+          "New Zealand",
+          "Nicaragua",
+          "Niger",
+          "Nigeria",
+          "North Macedonia",
+          "Norway",
+          "Oman",
+          "Pakistan",
+          "Palau",
+          "Panama",
+          "Papua New Guinea",
+          "Paraguay",
+          "Peru",
+          "Philippines",
+          "Poland",
+          "Portugal",
+          "Qatar",
+          "Romania",
+          "Russia",
+          "Rwanda",
+          "Saint Kitts and Nevis",
+          "Saint Lucia",
+          "Saint Vincent and the Grenadines",
+          "Samoa",
+          "San Marino",
+          "Sao Tome and Principe",
+          "Saudi Arabia",
+          "Senegal",
+          "Serbia",
+          "Seychelles",
+          "Sierra Leone",
+          "Singapore",
+          "Slovakia",
+          "Slovenia",
+          "Solomon Islands",
+          "Somalia",
+          "South Africa",
+          "Spain",
+          "Sri Lanka",
+          "Sudan",
+          "Suriname",
+          "Sweden",
+          "Switzerland",
+          "Syria",
+          "Taiwan",
+          "Tajikistan",
+          "Tanzania",
+          "Thailand",
+          "Togo",
+          "Tonga",
+          "Trinidad and Tobago",
+          "Tunisia",
+          "Turkey",
+          "Turkmenistan",
+          "Tuvalu",
+          "Uganda",
+          "Ukraine",
+          "United Arab Emirates",
+          "Uruguay",
+          "Uzbekistan",
+          "Vanuatu",
+          "Vatican City",
+          "Venezuela",
+          "Vietnam",
+          "Yemen",
+          "Zambia",
+          "Zimbabwe"
+        ]
+      },
+      {
+        "question": "What citizenship(s) do you hold or have previously held? Please select all that apply.",
+        "note": "What citizenship(s) do you hold or have previously held? Please select all that apply. (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "United Kingdom",
+          "United States",
+          "Afghanistan",
+          "Albania",
+          "Algeria",
+          "Andorra",
+          "Angola",
+          "Antigua and Barbuda",
+          "Argentina",
+          "Armenia",
+          "Australia",
+          "Austria",
+          "Azerbaijan",
+          "The Bahamas",
+          "Bahrain",
+          "Bangladesh",
+          "Barbados",
+          "Belarus",
+          "Belgium",
+          "Belize",
+          "Benin",
+          "Bhutan",
+          "Bolivia",
+          "Bosnia and Herzegovina",
+          "Botswana",
+          "Brazil",
+          "Brunei",
+          "Bulgaria",
+          "Burkina Faso",
+          "Burundi",
+          "Cabo Verde",
+          "Cambodia",
+          "Cameroon",
+          "Canada",
+          "Central African Republic",
+          "Chad",
+          "Chile",
+          "China",
+          "Colombia",
+          "Comoros",
+          "Congo, Democratic Republic of the",
+          "Congo, Republic of the",
+          "Costa Rica",
+          "Côte d’Ivoire",
+          "Croatia",
+          "Cuba",
+          "Cyprus",
+          "Czech Republic",
+          "Denmark",
+          "Djibouti",
+          "Dominica",
+          "Dominican Republic",
+          "East Timor (Timor-Leste)",
+          "Ecuador",
+          "Egypt",
+          "El Salvador",
+          "Equatorial Guinea",
+          "Eritrea",
+          "Estonia",
+          "Eswatini",
+          "Ethiopia",
+          "Fiji",
+          "Finland",
+          "France",
+          "Gabon",
+          "The Gambia",
+          "Georgia",
+          "Germany",
+          "Ghana",
+          "Greece",
+          "Grenada",
+          "Guatemala",
+          "Guinea",
+          "Guinea-Bissau",
+          "Guyana",
+          "Haiti",
+          "Honduras",
+          "Hungary",
+          "Iceland",
+          "India",
+          "Indonesia",
+          "Iran",
+          "Iraq",
+          "Ireland",
+          "Israel",
+          "Italy",
+          "Jamaica",
+          "Japan",
+          "Jordan",
+          "Kazakhstan",
+          "Kenya",
+          "Kiribati",
+          "Korea, North",
+          "Korea, South",
+          "Kosovo",
+          "Kuwait",
+          "Kyrgyzstan",
+          "Laos",
+          "Latvia",
+          "Lebanon",
+          "Lesotho",
+          "Liberia",
+          "Libya",
+          "Liechtenstein",
+          "Lithuania",
+          "Luxembourg",
+          "Madagascar",
+          "Malawi",
+          "Malaysia",
+          "Maldives",
+          "Mali",
+          "Malta",
+          "Marshall Islands",
+          "Mauritania",
+          "Mauritius",
+          "Mexico",
+          "Micronesia, Federated States of",
+          "Moldova",
+          "Monaco",
+          "Mongolia",
+          "Montenegro",
+          "Morocco",
+          "Mozambique",
+          "Myanmar (Burma)",
+          "Namibia",
+          "Nauru",
+          "Nepal",
+          "Netherlands",
+          "New Zealand",
+          "Nicaragua",
+          "Niger",
+          "Nigeria",
+          "North Macedonia",
+          "Norway",
+          "Oman",
+          "Pakistan",
+          "Palau",
+          "Panama",
+          "Papua New Guinea",
+          "Paraguay",
+          "Peru",
+          "Philippines",
+          "Poland",
+          "Portugal",
+          "Qatar",
+          "Romania",
+          "Russia",
+          "Rwanda",
+          "Saint Kitts and Nevis",
+          "Saint Lucia",
+          "Saint Vincent and the Grenadines",
+          "Samoa",
+          "San Marino",
+          "Sao Tome and Principe",
+          "Saudi Arabia",
+          "Senegal",
+          "Serbia",
+          "Seychelles",
+          "Sierra Leone",
+          "Singapore",
+          "Slovakia",
+          "Slovenia",
+          "Solomon Islands",
+          "Somalia",
+          "South Africa",
+          "Spain",
+          "Sri Lanka",
+          "Sudan",
+          "Suriname",
+          "Sweden",
+          "Switzerland",
+          "Syria",
+          "Taiwan",
+          "Tajikistan",
+          "Tanzania",
+          "Thailand",
+          "Togo",
+          "Tonga",
+          "Trinidad and Tobago",
+          "Tunisia",
+          "Turkey",
+          "Turkmenistan",
+          "Tuvalu",
+          "Uganda",
+          "Ukraine",
+          "United Arab Emirates",
+          "Uruguay",
+          "Uzbekistan",
+          "Vanuatu",
+          "Vatican City",
+          "Venezuela",
+          "Vietnam",
+          "Yemen",
+          "Zambia",
+          "Zimbabwe"
+        ]
+      },
+      {
+        "question": "What citizenship(s) do you hold or have previously held? Please select all that apply.",
+        "note": "What citizenship(s) do you hold or have previously held? Please select all that apply. (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "United Kingdom",
+          "United States",
+          "Afghanistan",
+          "Albania",
+          "Algeria",
+          "Andorra",
+          "Angola",
+          "Antigua and Barbuda",
+          "Argentina",
+          "Armenia",
+          "Australia",
+          "Austria",
+          "Azerbaijan",
+          "The Bahamas",
+          "Bahrain",
+          "Bangladesh",
+          "Barbados",
+          "Belarus",
+          "Belgium",
+          "Belize",
+          "Benin",
+          "Bhutan",
+          "Bolivia",
+          "Bosnia and Herzegovina",
+          "Botswana",
+          "Brazil",
+          "Brunei",
+          "Bulgaria",
+          "Burkina Faso",
+          "Burundi",
+          "Cabo Verde",
+          "Cambodia",
+          "Cameroon",
+          "Canada",
+          "Central African Republic",
+          "Chad",
+          "Chile",
+          "China",
+          "Colombia",
+          "Comoros",
+          "Congo, Democratic Republic of the",
+          "Congo, Republic of the",
+          "Costa Rica",
+          "Côte d’Ivoire",
+          "Croatia",
+          "Cuba",
+          "Cyprus",
+          "Czech Republic",
+          "Denmark",
+          "Djibouti",
+          "Dominica",
+          "Dominican Republic",
+          "East Timor (Timor-Leste)",
+          "Ecuador",
+          "Egypt",
+          "El Salvador",
+          "Equatorial Guinea",
+          "Eritrea",
+          "Estonia",
+          "Eswatini",
+          "Ethiopia",
+          "Fiji",
+          "Finland",
+          "France",
+          "Gabon",
+          "The Gambia",
+          "Georgia",
+          "Germany",
+          "Ghana",
+          "Greece",
+          "Grenada",
+          "Guatemala",
+          "Guinea",
+          "Guinea-Bissau",
+          "Guyana",
+          "Haiti",
+          "Honduras",
+          "Hungary",
+          "Iceland",
+          "India",
+          "Indonesia",
+          "Iran",
+          "Iraq",
+          "Ireland",
+          "Israel",
+          "Italy",
+          "Jamaica",
+          "Japan",
+          "Jordan",
+          "Kazakhstan",
+          "Kenya",
+          "Kiribati",
+          "Korea, North",
+          "Korea, South",
+          "Kosovo",
+          "Kuwait",
+          "Kyrgyzstan",
+          "Laos",
+          "Latvia",
+          "Lebanon",
+          "Lesotho",
+          "Liberia",
+          "Libya",
+          "Liechtenstein",
+          "Lithuania",
+          "Luxembourg",
+          "Madagascar",
+          "Malawi",
+          "Malaysia",
+          "Maldives",
+          "Mali",
+          "Malta",
+          "Marshall Islands",
+          "Mauritania",
+          "Mauritius",
+          "Mexico",
+          "Micronesia, Federated States of",
+          "Moldova",
+          "Monaco",
+          "Mongolia",
+          "Montenegro",
+          "Morocco",
+          "Mozambique",
+          "Myanmar (Burma)",
+          "Namibia",
+          "Nauru",
+          "Nepal",
+          "Netherlands",
+          "New Zealand",
+          "Nicaragua",
+          "Niger",
+          "Nigeria",
+          "North Macedonia",
+          "Norway",
+          "Oman",
+          "Pakistan",
+          "Palau",
+          "Panama",
+          "Papua New Guinea",
+          "Paraguay",
+          "Peru",
+          "Philippines",
+          "Poland",
+          "Portugal",
+          "Qatar",
+          "Romania",
+          "Russia",
+          "Rwanda",
+          "Saint Kitts and Nevis",
+          "Saint Lucia",
+          "Saint Vincent and the Grenadines",
+          "Samoa",
+          "San Marino",
+          "Sao Tome and Principe",
+          "Saudi Arabia",
+          "Senegal",
+          "Serbia",
+          "Seychelles",
+          "Sierra Leone",
+          "Singapore",
+          "Slovakia",
+          "Slovenia",
+          "Solomon Islands",
+          "Somalia",
+          "South Africa",
+          "Spain",
+          "Sri Lanka",
+          "Sudan",
+          "Suriname",
+          "Sweden",
+          "Switzerland",
+          "Syria",
+          "Taiwan",
+          "Tajikistan",
+          "Tanzania",
+          "Thailand",
+          "Togo",
+          "Tonga",
+          "Trinidad and Tobago",
+          "Tunisia",
+          "Turkey",
+          "Turkmenistan",
+          "Tuvalu",
+          "Uganda",
+          "Ukraine",
+          "United Arab Emirates",
+          "Uruguay",
+          "Uzbekistan",
+          "Vanuatu",
+          "Vatican City",
+          "Venezuela",
+          "Vietnam",
+          "Yemen",
+          "Zambia",
+          "Zimbabwe"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Lodestar:af2a2e29e7",
+    "company": "Lodestar",
+    "role": "Software Engineer I or II: State Estimation & Prediction",
+    "url": "https://job-boards.eu.greenhouse.io/lodestarspace/jobs/4965825101",
+    "ats": "greenhouse",
+    "shot": "lodestarspace_4965825101.png",
+    "ts": 1789221429.1629992,
+    "guesses": [
+      {
+        "question": "What citizenship(s) do you hold or have previously held? Please select all that apply.",
+        "note": "What citizenship(s) do you hold or have previously held? Please select all that apply. (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "United Kingdom",
+          "United States",
+          "Afghanistan",
+          "Albania",
+          "Algeria",
+          "Andorra",
+          "Angola",
+          "Antigua and Barbuda",
+          "Argentina",
+          "Armenia",
+          "Australia",
+          "Austria",
+          "Azerbaijan",
+          "The Bahamas",
+          "Bahrain",
+          "Bangladesh",
+          "Barbados",
+          "Belarus",
+          "Belgium",
+          "Belize",
+          "Benin",
+          "Bhutan",
+          "Bolivia",
+          "Bosnia and Herzegovina",
+          "Botswana",
+          "Brazil",
+          "Brunei",
+          "Bulgaria",
+          "Burkina Faso",
+          "Burundi",
+          "Cabo Verde",
+          "Cambodia",
+          "Cameroon",
+          "Canada",
+          "Central African Republic",
+          "Chad",
+          "Chile",
+          "China",
+          "Colombia",
+          "Comoros",
+          "Congo, Democratic Republic of the",
+          "Congo, Republic of the",
+          "Costa Rica",
+          "Côte d’Ivoire",
+          "Croatia",
+          "Cuba",
+          "Cyprus",
+          "Czech Republic",
+          "Denmark",
+          "Djibouti",
+          "Dominica",
+          "Dominican Republic",
+          "East Timor (Timor-Leste)",
+          "Ecuador",
+          "Egypt",
+          "El Salvador",
+          "Equatorial Guinea",
+          "Eritrea",
+          "Estonia",
+          "Eswatini",
+          "Ethiopia",
+          "Fiji",
+          "Finland",
+          "France",
+          "Gabon",
+          "The Gambia",
+          "Georgia",
+          "Germany",
+          "Ghana",
+          "Greece",
+          "Grenada",
+          "Guatemala",
+          "Guinea",
+          "Guinea-Bissau",
+          "Guyana",
+          "Haiti",
+          "Honduras",
+          "Hungary",
+          "Iceland",
+          "India",
+          "Indonesia",
+          "Iran",
+          "Iraq",
+          "Ireland",
+          "Israel",
+          "Italy",
+          "Jamaica",
+          "Japan",
+          "Jordan",
+          "Kazakhstan",
+          "Kenya",
+          "Kiribati",
+          "Korea, North",
+          "Korea, South",
+          "Kosovo",
+          "Kuwait",
+          "Kyrgyzstan",
+          "Laos",
+          "Latvia",
+          "Lebanon",
+          "Lesotho",
+          "Liberia",
+          "Libya",
+          "Liechtenstein",
+          "Lithuania",
+          "Luxembourg",
+          "Madagascar",
+          "Malawi",
+          "Malaysia",
+          "Maldives",
+          "Mali",
+          "Malta",
+          "Marshall Islands",
+          "Mauritania",
+          "Mauritius",
+          "Mexico",
+          "Micronesia, Federated States of",
+          "Moldova",
+          "Monaco",
+          "Mongolia",
+          "Montenegro",
+          "Morocco",
+          "Mozambique",
+          "Myanmar (Burma)",
+          "Namibia",
+          "Nauru",
+          "Nepal",
+          "Netherlands",
+          "New Zealand",
+          "Nicaragua",
+          "Niger",
+          "Nigeria",
+          "North Macedonia",
+          "Norway",
+          "Oman",
+          "Pakistan",
+          "Palau",
+          "Panama",
+          "Papua New Guinea",
+          "Paraguay",
+          "Peru",
+          "Philippines",
+          "Poland",
+          "Portugal",
+          "Qatar",
+          "Romania",
+          "Russia",
+          "Rwanda",
+          "Saint Kitts and Nevis",
+          "Saint Lucia",
+          "Saint Vincent and the Grenadines",
+          "Samoa",
+          "San Marino",
+          "Sao Tome and Principe",
+          "Saudi Arabia",
+          "Senegal",
+          "Serbia",
+          "Seychelles",
+          "Sierra Leone",
+          "Singapore",
+          "Slovakia",
+          "Slovenia",
+          "Solomon Islands",
+          "Somalia",
+          "South Africa",
+          "Spain",
+          "Sri Lanka",
+          "Sudan",
+          "Suriname",
+          "Sweden",
+          "Switzerland",
+          "Syria",
+          "Taiwan",
+          "Tajikistan",
+          "Tanzania",
+          "Thailand",
+          "Togo",
+          "Tonga",
+          "Trinidad and Tobago",
+          "Tunisia",
+          "Turkey",
+          "Turkmenistan",
+          "Tuvalu",
+          "Uganda",
+          "Ukraine",
+          "United Arab Emirates",
+          "Uruguay",
+          "Uzbekistan",
+          "Vanuatu",
+          "Vatican City",
+          "Venezuela",
+          "Vietnam",
+          "Yemen",
+          "Zambia",
+          "Zimbabwe"
+        ]
+      },
+      {
+        "question": "What citizenship(s) do you hold or have previously held? Please select all that apply.",
+        "note": "What citizenship(s) do you hold or have previously held? Please select all that apply. (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "United Kingdom",
+          "United States",
+          "Afghanistan",
+          "Albania",
+          "Algeria",
+          "Andorra",
+          "Angola",
+          "Antigua and Barbuda",
+          "Argentina",
+          "Armenia",
+          "Australia",
+          "Austria",
+          "Azerbaijan",
+          "The Bahamas",
+          "Bahrain",
+          "Bangladesh",
+          "Barbados",
+          "Belarus",
+          "Belgium",
+          "Belize",
+          "Benin",
+          "Bhutan",
+          "Bolivia",
+          "Bosnia and Herzegovina",
+          "Botswana",
+          "Brazil",
+          "Brunei",
+          "Bulgaria",
+          "Burkina Faso",
+          "Burundi",
+          "Cabo Verde",
+          "Cambodia",
+          "Cameroon",
+          "Canada",
+          "Central African Republic",
+          "Chad",
+          "Chile",
+          "China",
+          "Colombia",
+          "Comoros",
+          "Congo, Democratic Republic of the",
+          "Congo, Republic of the",
+          "Costa Rica",
+          "Côte d’Ivoire",
+          "Croatia",
+          "Cuba",
+          "Cyprus",
+          "Czech Republic",
+          "Denmark",
+          "Djibouti",
+          "Dominica",
+          "Dominican Republic",
+          "East Timor (Timor-Leste)",
+          "Ecuador",
+          "Egypt",
+          "El Salvador",
+          "Equatorial Guinea",
+          "Eritrea",
+          "Estonia",
+          "Eswatini",
+          "Ethiopia",
+          "Fiji",
+          "Finland",
+          "France",
+          "Gabon",
+          "The Gambia",
+          "Georgia",
+          "Germany",
+          "Ghana",
+          "Greece",
+          "Grenada",
+          "Guatemala",
+          "Guinea",
+          "Guinea-Bissau",
+          "Guyana",
+          "Haiti",
+          "Honduras",
+          "Hungary",
+          "Iceland",
+          "India",
+          "Indonesia",
+          "Iran",
+          "Iraq",
+          "Ireland",
+          "Israel",
+          "Italy",
+          "Jamaica",
+          "Japan",
+          "Jordan",
+          "Kazakhstan",
+          "Kenya",
+          "Kiribati",
+          "Korea, North",
+          "Korea, South",
+          "Kosovo",
+          "Kuwait",
+          "Kyrgyzstan",
+          "Laos",
+          "Latvia",
+          "Lebanon",
+          "Lesotho",
+          "Liberia",
+          "Libya",
+          "Liechtenstein",
+          "Lithuania",
+          "Luxembourg",
+          "Madagascar",
+          "Malawi",
+          "Malaysia",
+          "Maldives",
+          "Mali",
+          "Malta",
+          "Marshall Islands",
+          "Mauritania",
+          "Mauritius",
+          "Mexico",
+          "Micronesia, Federated States of",
+          "Moldova",
+          "Monaco",
+          "Mongolia",
+          "Montenegro",
+          "Morocco",
+          "Mozambique",
+          "Myanmar (Burma)",
+          "Namibia",
+          "Nauru",
+          "Nepal",
+          "Netherlands",
+          "New Zealand",
+          "Nicaragua",
+          "Niger",
+          "Nigeria",
+          "North Macedonia",
+          "Norway",
+          "Oman",
+          "Pakistan",
+          "Palau",
+          "Panama",
+          "Papua New Guinea",
+          "Paraguay",
+          "Peru",
+          "Philippines",
+          "Poland",
+          "Portugal",
+          "Qatar",
+          "Romania",
+          "Russia",
+          "Rwanda",
+          "Saint Kitts and Nevis",
+          "Saint Lucia",
+          "Saint Vincent and the Grenadines",
+          "Samoa",
+          "San Marino",
+          "Sao Tome and Principe",
+          "Saudi Arabia",
+          "Senegal",
+          "Serbia",
+          "Seychelles",
+          "Sierra Leone",
+          "Singapore",
+          "Slovakia",
+          "Slovenia",
+          "Solomon Islands",
+          "Somalia",
+          "South Africa",
+          "Spain",
+          "Sri Lanka",
+          "Sudan",
+          "Suriname",
+          "Sweden",
+          "Switzerland",
+          "Syria",
+          "Taiwan",
+          "Tajikistan",
+          "Tanzania",
+          "Thailand",
+          "Togo",
+          "Tonga",
+          "Trinidad and Tobago",
+          "Tunisia",
+          "Turkey",
+          "Turkmenistan",
+          "Tuvalu",
+          "Uganda",
+          "Ukraine",
+          "United Arab Emirates",
+          "Uruguay",
+          "Uzbekistan",
+          "Vanuatu",
+          "Vatican City",
+          "Venezuela",
+          "Vietnam",
+          "Yemen",
+          "Zambia",
+          "Zimbabwe"
+        ]
+      },
+      {
+        "question": "What citizenship(s) do you hold or have previously held? Please select all that apply.",
+        "note": "What citizenship(s) do you hold or have previously held? Please select all that apply. (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "United Kingdom",
+          "United States",
+          "Afghanistan",
+          "Albania",
+          "Algeria",
+          "Andorra",
+          "Angola",
+          "Antigua and Barbuda",
+          "Argentina",
+          "Armenia",
+          "Australia",
+          "Austria",
+          "Azerbaijan",
+          "The Bahamas",
+          "Bahrain",
+          "Bangladesh",
+          "Barbados",
+          "Belarus",
+          "Belgium",
+          "Belize",
+          "Benin",
+          "Bhutan",
+          "Bolivia",
+          "Bosnia and Herzegovina",
+          "Botswana",
+          "Brazil",
+          "Brunei",
+          "Bulgaria",
+          "Burkina Faso",
+          "Burundi",
+          "Cabo Verde",
+          "Cambodia",
+          "Cameroon",
+          "Canada",
+          "Central African Republic",
+          "Chad",
+          "Chile",
+          "China",
+          "Colombia",
+          "Comoros",
+          "Congo, Democratic Republic of the",
+          "Congo, Republic of the",
+          "Costa Rica",
+          "Côte d’Ivoire",
+          "Croatia",
+          "Cuba",
+          "Cyprus",
+          "Czech Republic",
+          "Denmark",
+          "Djibouti",
+          "Dominica",
+          "Dominican Republic",
+          "East Timor (Timor-Leste)",
+          "Ecuador",
+          "Egypt",
+          "El Salvador",
+          "Equatorial Guinea",
+          "Eritrea",
+          "Estonia",
+          "Eswatini",
+          "Ethiopia",
+          "Fiji",
+          "Finland",
+          "France",
+          "Gabon",
+          "The Gambia",
+          "Georgia",
+          "Germany",
+          "Ghana",
+          "Greece",
+          "Grenada",
+          "Guatemala",
+          "Guinea",
+          "Guinea-Bissau",
+          "Guyana",
+          "Haiti",
+          "Honduras",
+          "Hungary",
+          "Iceland",
+          "India",
+          "Indonesia",
+          "Iran",
+          "Iraq",
+          "Ireland",
+          "Israel",
+          "Italy",
+          "Jamaica",
+          "Japan",
+          "Jordan",
+          "Kazakhstan",
+          "Kenya",
+          "Kiribati",
+          "Korea, North",
+          "Korea, South",
+          "Kosovo",
+          "Kuwait",
+          "Kyrgyzstan",
+          "Laos",
+          "Latvia",
+          "Lebanon",
+          "Lesotho",
+          "Liberia",
+          "Libya",
+          "Liechtenstein",
+          "Lithuania",
+          "Luxembourg",
+          "Madagascar",
+          "Malawi",
+          "Malaysia",
+          "Maldives",
+          "Mali",
+          "Malta",
+          "Marshall Islands",
+          "Mauritania",
+          "Mauritius",
+          "Mexico",
+          "Micronesia, Federated States of",
+          "Moldova",
+          "Monaco",
+          "Mongolia",
+          "Montenegro",
+          "Morocco",
+          "Mozambique",
+          "Myanmar (Burma)",
+          "Namibia",
+          "Nauru",
+          "Nepal",
+          "Netherlands",
+          "New Zealand",
+          "Nicaragua",
+          "Niger",
+          "Nigeria",
+          "North Macedonia",
+          "Norway",
+          "Oman",
+          "Pakistan",
+          "Palau",
+          "Panama",
+          "Papua New Guinea",
+          "Paraguay",
+          "Peru",
+          "Philippines",
+          "Poland",
+          "Portugal",
+          "Qatar",
+          "Romania",
+          "Russia",
+          "Rwanda",
+          "Saint Kitts and Nevis",
+          "Saint Lucia",
+          "Saint Vincent and the Grenadines",
+          "Samoa",
+          "San Marino",
+          "Sao Tome and Principe",
+          "Saudi Arabia",
+          "Senegal",
+          "Serbia",
+          "Seychelles",
+          "Sierra Leone",
+          "Singapore",
+          "Slovakia",
+          "Slovenia",
+          "Solomon Islands",
+          "Somalia",
+          "South Africa",
+          "Spain",
+          "Sri Lanka",
+          "Sudan",
+          "Suriname",
+          "Sweden",
+          "Switzerland",
+          "Syria",
+          "Taiwan",
+          "Tajikistan",
+          "Tanzania",
+          "Thailand",
+          "Togo",
+          "Tonga",
+          "Trinidad and Tobago",
+          "Tunisia",
+          "Turkey",
+          "Turkmenistan",
+          "Tuvalu",
+          "Uganda",
+          "Ukraine",
+          "United Arab Emirates",
+          "Uruguay",
+          "Uzbekistan",
+          "Vanuatu",
+          "Vatican City",
+          "Venezuela",
+          "Vietnam",
+          "Yemen",
+          "Zambia",
+          "Zimbabwe"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Brandt Information Services. LLC:0d8f763f14",
+    "company": "Brandt Information Services. LLC",
+    "role": "Principal Software Engineer, GO Payments",
+    "url": "https://www.brandtinfo.com/careers/current-openings/?gh_jid=4397583009",
+    "ats": "greenhouse",
+    "shot": "brandtinformationservicesllc_4397583009.png",
+    "ts": 1789221909.6185741,
+    "guesses": [
+      {
+        "question": "If Yes, provide detailed information including what you were charged with, state where you were charged, the date of conviction and the penalty imposed.",
+        "note": "If Yes, provide detailed information including what you were charged with, state where you were charged, the date of conviction and the penalty imposed. (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "Have ever plead nolo contendere or guilty to a crime which is a felony or a first-degree misdemeanor?",
+        "note": "Have ever plead nolo contendere or guilty to a crime which is a felony or a first-degree misdemeanor? (guessed 'No')",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Have you have the adjudication of guilt withheld for a crime which is a felony or a first-degree misdemeanor?",
+        "note": "Have you have the adjudication of guilt withheld for a crime which is a felony or a first-degree misdemeanor? (guessed 'No')",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Do you have experience with front end technologies like Angular?",
+        "note": "Do you have experience with front end technologies like Angular? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Do you have experience with Azure and AWS?",
+        "note": "Do you have experience with Azure and AWS? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Do you have experience with C# and .Net?",
+        "note": "Do you have experience with C# and .Net? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Do you have front and back end experience?",
+        "note": "Do you have front and back end experience? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Do you have experience with payments and financial transaction software?",
+        "note": "Do you have experience with payments and financial transaction software? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Do you have experience with front end technologies like Angular?",
+        "note": "Do you have experience with front end technologies like Angular? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Do you have experience with Azure and AWS?",
+        "note": "Do you have experience with Azure and AWS? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Do you have experience with C# and .Net?",
+        "note": "Do you have experience with C# and .Net? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Do you have front and back end experience?",
+        "note": "Do you have front and back end experience? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Do you have experience with payments and financial transaction software?",
+        "note": "Do you have experience with payments and financial transaction software? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Do you have experience with front end technologies like Angular?",
+        "note": "Do you have experience with front end technologies like Angular? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Do you have experience with Azure and AWS?",
+        "note": "Do you have experience with Azure and AWS? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Do you have experience with C# and .Net?",
+        "note": "Do you have experience with C# and .Net? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Do you have front and back end experience?",
+        "note": "Do you have front and back end experience? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "question": "Do you have experience with payments and financial transaction software?",
+        "note": "Do you have experience with payments and financial transaction software? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes",
+          "No"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Skylight:b177b2d63a",
+    "company": "Skylight",
+    "role": "Staff/Principal Software Engineer, Consulting (U. S. Air Force)",
+    "url": "https://job-boards.greenhouse.io/skylighthq/jobs/4733006005",
+    "ats": "greenhouse",
+    "shot": "skylighthq_4733006005.png",
+    "ts": 1789222629.6120162,
+    "guesses": [
+      {
+        "question": "How did you find out about this job opening?",
+        "note": "How did you find out about this job opening? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Recruiter contacted me on LinkedIn",
+          "Job site (e.g., Indeed)",
+          "Skylight employee referred me",
+          "Other"
+        ]
+      },
+      {
+        "question": "Would you like to be considered for other relevant openings at Skylight now or in the future?",
+        "note": "Would you like to be considered for other relevant openings at Skylight now or in the future? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes, you may consider me for similar openings",
+          "No, only consider me for opportunities I apply for"
+        ]
+      },
+      {
+        "question": "How did you find out about this job opening?",
+        "note": "How did you find out about this job opening? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Recruiter contacted me on LinkedIn",
+          "Job site (e.g., Indeed)",
+          "Skylight employee referred me",
+          "Other"
+        ]
+      },
+      {
+        "question": "Would you like to be considered for other relevant openings at Skylight now or in the future?",
+        "note": "Would you like to be considered for other relevant openings at Skylight now or in the future? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes, you may consider me for similar openings",
+          "No, only consider me for opportunities I apply for"
+        ]
+      },
+      {
+        "question": "How did you find out about this job opening?",
+        "note": "How did you find out about this job opening? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Recruiter contacted me on LinkedIn",
+          "Job site (e.g., Indeed)",
+          "Skylight employee referred me",
+          "Other"
+        ]
+      },
+      {
+        "question": "Would you like to be considered for other relevant openings at Skylight now or in the future?",
+        "note": "Would you like to be considered for other relevant openings at Skylight now or in the future? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": [
+          "Yes, you may consider me for similar openings",
+          "No, only consider me for opportunities I apply for"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Relocity:86dcba8e7c",
+    "company": "Relocity",
+    "role": "Senior Full-Stack Engineer (Laravel / Vue.js)",
+    "url": "https://www.relocity.com/careers-job?gh_jid=8788315002",
+    "ats": "greenhouse",
+    "shot": "relocity_8788315002.png",
+    "ts": 1789223354.971566,
+    "guesses": [
+      {
+        "question": "How many years of professional experience do you have with Laravel?",
+        "note": "How many years of professional experience do you have with Laravel? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "What makes you the ideal candidate for Relocity's Senior Full Stack Software Engineer opening?",
+        "note": "What makes you the ideal candidate for Relocity's Senior Full Stack Software Engineer opening? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:MyOme:39e10e54aa",
+    "company": "MyOme",
+    "role": "Senior Full Stack Engineer",
+    "url": "https://myome.com/about-us/careers?gh_jid=4398267009",
+    "ats": "greenhouse",
+    "shot": "myome_4398267009.png",
+    "ts": 1789223592.394169,
+    "guesses": [
+      {
+        "question": "Do you have professional experience with Django or a comparable Python backend framework (e.g., Flask, FastAPI)?",
+        "note": "Do you have professional experience with Django or a comparable Python backend framework (e.g., Flask, FastAPI)? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "Describe a project (production or significant personal project) where you integrated an LLM (OpenAI, Anthropic, open-source, etc.) into an application. What was the use case, and what safety guardrails or validation did you build around it?",
+        "note": "Describe a project (production or significant personal project) where you integrated an LLM (OpenAI, Anthropic, open-source, etc.) into an application. What was the use case, and what safety guardrails or validation did you build around it? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "Do you have experience building clinical software or have you worked in a regulated healthcare environment (HIPAA, CLIA, FDA 21 CFR Part 11)? If yes, from what organization?",
+        "note": "Do you have experience building clinical software or have you worked in a regulated healthcare environment (HIPAA, CLIA, FDA 21 CFR Part 11)? If yes, from what organization? (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      }
+    ]
+  },
+  {
+    "id": "greenhouse:Cypress Creek Renewables:57b4b5af9e",
+    "company": "Cypress Creek Renewables",
+    "role": "Software Engineer",
+    "url": "https://ccrenew.com/careers/job-listing/?gh_jid=8180722",
+    "ats": "greenhouse",
+    "shot": "cypresscreekrenewables_8180722.png",
+    "ts": 1789388270.800249,
+    "guesses": [
+      {
+        "question": "Provide a brief overview of your professional experience in the energy industry.",
+        "note": "Provide a brief overview of your professional experience in the energy industry. (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "Briefly describe a relevant ML model that you worked on or contributed to.",
+        "note": "Briefly describe a relevant ML model that you worked on or contributed to. (no known answer — safe-default guess)",
+        "learnable": true,
+        "options": []
+      },
+      {
+        "question": "Which office do you prefer to work from (3 days in office per week)?",
+        "note": "Which office do you prefer to work from (3 days in office per week)? (guessed 'Durham, NC')",
+        "learnable": true,
+        "options": [
+          "Durham, NC",
+          "Washington, DC",
+          "Neither"
+        ]
+      }
+    ]
+  }
+]

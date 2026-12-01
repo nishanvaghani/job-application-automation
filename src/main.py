@@ -20,7 +20,7 @@ from .excel_log import log_application
 from .llm import LLM
 from .match import rank_jobs
 from .resume import parse_resume
-from .tracker import Tracker
+from .tracker import Tracker, role_key
 
 
 def select_to_apply(jobs: list[Job], cfg) -> list[Job]:
@@ -243,14 +243,17 @@ def fresh_jobs(all_jobs: list[Job], fresh_cfg: dict, tracker: Tracker) -> tuple[
     """Unhandled jobs in the freshness window, newest first. When that's empty,
     fall back to the last-24h backlog (anything not yet truly applied to) so a
     run still has something to work on. Returns (jobs, used_backlog)."""
-    jobs = [j for j in prioritize(all_jobs, fresh_cfg)
-            if not tracker.already_handled(j.key)]
+    _dedup_days = int(fresh_cfg.get("dedup_window_days", 15) or 0)
+    roles = tracker.applied_roles(within_days=_dedup_days)  # same company+title, last N days
+    def keep(j):
+        return (not tracker.already_handled(j.key)
+                and role_key(j.company, j.title) not in roles)
+    jobs = [j for j in prioritize(all_jobs, fresh_cfg) if keep(j)]
     if jobs or not fresh_cfg.get("fallback_to_last_24h", True):
         return jobs, False
     fb = dict(fresh_cfg)
     fb["max_age_hours"] = max(24, int(fresh_cfg.get("max_age_hours") or 0))
-    jobs = [j for j in prioritize(all_jobs, fb)
-            if not tracker.already_handled(j.key)]
+    jobs = [j for j in prioritize(all_jobs, fb) if keep(j)]
     return jobs, bool(jobs)
 
 
@@ -273,7 +276,7 @@ def watch_loop(cfg, llm, interval_min: int) -> None:
     browser = "Chrome" if cfg.browser_channel else "Chromium"
     nboards = len(cfg.boards) + len(cfg.lever_boards) + len(cfg.ashby_boards)
     print(f"\n👁  LIVE WATCH — polling {nboards} boards (Greenhouse + Lever + Ashby) "
-          f"every {interval_min} min for NEW finance posts (newer than {max_age}h).")
+          f"every {interval_min} min for NEW software posts (newer than {max_age}h).")
     print(f"    Browser: {browser} ({'visible' if not cfg.headless else 'headless'}) | "
           f"auto-submit: {cfg.auto_submit}.  Press Ctrl+C to stop.\n")
     cycle = 0
@@ -308,7 +311,7 @@ def watch_loop(cfg, llm, interval_min: int) -> None:
                         break
                     if llm.relevance_filter and not llm.is_relevant(job.title, job.description):
                         tracker.record(job, "skipped_irrelevant", "relevance gate")
-                        print(f"   ⏭  Skipping (not a finance role): {job.title}")
+                        print(f"   ⏭  Skipping (not a software role): {job.title}")
                         continue
                     print(f"   🌐 Opening in Chrome & applying [{job.ats}] → {job.company_name} — {job.title}")
                     status, detail = applier_for(job, cfg, llm, ask_fn=terminal_ask).apply(job)
@@ -431,7 +434,7 @@ def main() -> int:
         jobs = [single_job_from_url(args.once)]
     else:
         nboards = len(cfg.boards) + len(cfg.lever_boards) + len(cfg.ashby_boards)
-        print(f"🔎 Searching {nboards} career boards (Greenhouse + Lever + Ashby) for finance roles…")
+        print(f"🔎 Searching {nboards} career boards (Greenhouse + Lever + Ashby) for software roles…")
         jobs = discover_all(cfg)
 
     if args.discover_only:
@@ -483,12 +486,20 @@ def main() -> int:
                 break
             if not args.once and not args.all and tracker.already_handled(job.key):
                 continue
+            # Same company+position applied within the dedup window (even under a
+            # different job_id) → skip without opening it.
+            _dd = int(cfg.settings.get("dedup_window_days", 15) or 0)
+            if not args.once and not args.all and tracker.role_done(job.company, job.title, within_days=_dd):
+                tracker.record(job, "skipped_duplicate", "duplicate role (company+title)")
+                print(f"  · skip (already applied to this company+position in {_dd}d): "
+                      f"{job.company_name or job.company} — {job.title}")
+                continue
 
-            # Relevance gate: drop keyword matches that aren't real finance roles.
+            # Relevance gate: drop keyword matches that aren't real software roles.
             if llm.relevance_filter and not args.once:
                 if not llm.is_relevant(job.title, job.description):
                     tracker.record(job, "skipped_irrelevant", "relevance gate")
-                    print(f"  · skip (not finance-domain): {job.company_name or job.company} — {job.title}")
+                    print(f"  · skip (not software-domain): {job.company_name or job.company} — {job.title}")
                     continue
 
             print(f"\n🌐 Opening in Chrome & applying [{job.ats}]:")

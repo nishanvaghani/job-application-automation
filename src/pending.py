@@ -115,6 +115,14 @@ class PendingQuestions:
             if len(self._items) != before:
                 self._write()
 
+    def remove_for(self, question: str, company: str = "") -> None:
+        """Clear any queued entry for this question — same normalized key
+        LearnedAnswers uses — so a question answered live (or otherwise resolved)
+        doesn't keep sitting in the Blockers queue asking to be answered again."""
+        key = _normkey(question, company)
+        if key:
+            self.remove(key)
+
     # ------------------------------------------------------------------ read
     def list(self) -> list[dict]:
         with self._lock:

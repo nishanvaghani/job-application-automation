@@ -32,6 +32,17 @@ class Config:
         return bool(self.settings.get("auto_submit", False))
 
     @property
+    def apply_concurrency(self) -> int:
+        """How many applications to fill in parallel in the Control Center (each in
+        its own Chrome window). Clamped to 1-5. Env override: APPLY_CONCURRENCY=N."""
+        env = os.environ.get("APPLY_CONCURRENCY")
+        raw = env if env is not None else self.settings.get("apply_concurrency", 3)
+        try:
+            return max(1, min(5, int(raw)))
+        except (TypeError, ValueError):
+            return 3
+
+    @property
     def headless(self) -> bool:
         env = os.environ.get("HEADLESS")  # override for cron / no-display runs
         if env is not None:
@@ -49,6 +60,13 @@ class Config:
     @property
     def resume_path(self) -> Path:
         return self.root / self.profile.get("resume_path", "data/resume.pdf")
+
+    @property
+    def cover_letter_path(self) -> Path | None:
+        """Optional cover-letter file to upload when a form has a cover-letter
+        upload field. None if not configured (so we simply skip the upload)."""
+        p = (self.profile.get("cover_letter_path") or "").strip()
+        return (self.root / p) if p else None
 
     # --- email-verification (Greenhouse security code) -------------------------
     @property

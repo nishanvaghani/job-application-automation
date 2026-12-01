@@ -57,20 +57,21 @@ one of the options, verbatim, and nothing else.
 """
 
 
-# Unambiguous finance-role title phrases -> relevant WITHOUT an LLM call.
-FINANCE_TITLES = (
-    "financial analyst", "fp&a", "fp & a", "fp and a", "finance analyst",
-    "strategic finance", "corporate finance", "treasury analyst", "treasury manager",
-    "financial planning", "financial model", "finance & strategy", "finance and strategy",
-    "finance associate", "finance manager", "financial reporting", "revenue analyst",
-    "financial planning and analysis", "financial risk", "fp&a manager",
+# Unambiguous software-engineering title phrases -> relevant WITHOUT an LLM call.
+SOFTWARE_TITLES = (
+    "software engineer", "software developer", "software analyst", "full-stack",
+    "full stack", "backend engineer", "backend developer", "back-end", "back end",
+    "web developer", "application developer", "java developer", "java engineer",
+    "systems engineer", "platform engineer", "distributed systems", "cloud engineer",
+    "devops engineer", "site reliability engineer", "sre",
 )
-# Role words meaning it's NOT a finance-analyst job (even if it mentions finance/treasury).
-NONFINANCE_TITLES = (
-    "engineer", "developer", "designer", "architect", "data scientist", "scientist",
+# Role words meaning it's NOT a software-engineering job (even if it mentions tech/systems).
+NONSOFTWARE_TITLES = (
+    "financial analyst", "fp&a", "accountant", "accounting", "sales engineer",
     "sales", "account executive", "customer success", "recruiter", "recruiting",
     "counsel", "attorney", "legal", "marketing", "product manager", "program manager",
-    "campaigns", "relationship manager", "support specialist",
+    "campaigns", "relationship manager", "support specialist", "designer",
+    "data scientist", "data analyst", "business analyst",
 )
 
 
@@ -147,27 +148,27 @@ class LLM:
 
     # --- public ---------------------------------------------------------------
     def is_relevant(self, title: str, description: str) -> bool:
-        """Is this a finance-domain role for the candidate? Deterministic for clear
-        titles (no LLM); the LLM is consulted only for genuinely ambiguous ones.
+        """Is this a software-engineering role for the candidate? Deterministic for
+        clear titles (no LLM); the LLM is consulted only for genuinely ambiguous ones.
         On LLM failure it returns True, so a rate-limit can never silently drop a
-        real match (the keyword discovery already pre-filtered to finance)."""
+        real match (the keyword discovery already pre-filtered to software roles)."""
         t = (title or "").lower()
-        if any(k in t for k in FINANCE_TITLES):
+        if any(k in t for k in SOFTWARE_TITLES):
             return True
-        if any(k in t for k in NONFINANCE_TITLES):
+        if any(k in t for k in NONSOFTWARE_TITLES):
             return False
         if not self.puter_enabled or self._out_of_funds:
             return True  # can't classify an ambiguous title without Puter -> default to apply
         snippet = (description or "")[:1500]
         user = (
-            "Candidate targets: Financial Analyst, FP&A, Finance Analyst, Treasury "
-            "Analyst, Strategic/Corporate Finance, Financial Planning & Analysis, and "
-            "similar finance-domain analyst roles.\n\n"
+            "Candidate targets: Software Engineer, Full-Stack Engineer, Backend "
+            "Engineer/Developer, and similar software-engineering roles (Java, "
+            "Spring Boot, distributed systems, microservices, cloud/AWS).\n\n"
             f"Job title: {title}\nJob description (excerpt):\n{snippet}\n\n"
-            "Is THIS role a finance-domain analyst/FP&A/treasury/strategic-finance "
-            "role that fits the candidate — NOT an engineering, design, sales, "
-            "marketing, recruiting, legal, or support role that merely mentions "
-            "finance? Answer strictly YES or NO."
+            "Is THIS role a software-engineering/backend/full-stack developer role "
+            "that fits the candidate — NOT a finance, sales, marketing, recruiting, "
+            "legal, design, or support role that merely mentions software/systems? "
+            "Answer strictly YES or NO."
         )
         system = "You are a strict job-relevance classifier. Reply with only YES or NO."
         try:
@@ -177,6 +178,47 @@ class LLM:
         if not out:                  # classifier unavailable -> don't lose the job
             return True
         return out.strip().lower().startswith("y")
+
+    def match_similar_question(self, new_question: str, candidates: list[str]) -> int | None:
+        """Is `new_question` asking for the SAME underlying fact/choice as any of
+        `candidates` (a handful of textually-similar-but-not-quite-matching
+        already-answered questions — see LearnedAnswers.candidates())? Different
+        companies phrase identical screening questions differently ("Are you a
+        U.S. Citizen?" vs "Do you hold United States citizenship?"), which score
+        low on plain character-level fuzzy matching despite meaning the same
+        thing — this lets a genuinely-seen-before question reuse its answer
+        instead of being guessed/held again purely because the wording differs.
+        Returns the 1-based index of the matching candidate, or None if none
+        match — including on any LLM failure, so this never fabricates a match
+        when uncertain (a missed reuse just falls through to the normal
+        guess/ask path, same as today; a WRONG reuse could confidently answer a
+        real application incorrectly, which is the worse failure mode)."""
+        if not candidates or not self.puter_enabled or self._out_of_funds:
+            return None
+        listing = "\n".join(f"{i + 1}. {c}" for i, c in enumerate(candidates))
+        user = (
+            f'New question: "{new_question}"\n\n'
+            f"Previously-answered questions:\n{listing}\n\n"
+            "Is the new question asking for the SAME underlying fact or choice as "
+            "ANY of the previously-answered ones, just worded differently by a "
+            'different company\'s form? Only match if they\'re genuinely '
+            'equivalent (e.g. "Are you a U.S. Citizen?" and "Do you hold United '
+            'States citizenship?" match; "Are you a U.S. Citizen?" and "Are you '
+            'authorized to work in the U.S.?" do NOT — different questions, even '
+            "though both are about immigration). When unsure, do not match. "
+            'Reply with ONLY the number of the matching question, or "0" if none match.'
+        )
+        system = ("You are a strict question-equivalence classifier for job-application "
+                 "screening questions. Reply with only a number.")
+        try:
+            out = self._chat(self.relevance_model, system, user)
+        except Exception:  # noqa: BLE001
+            return None
+        m = re.match(r"\s*(\d+)", out or "")
+        if not m:
+            return None
+        n = int(m.group(1))
+        return n if 1 <= n <= len(candidates) else None
 
     def answer(self, q: QuestionContext) -> str:
         is_text = q.field_type in ("text", "textarea")

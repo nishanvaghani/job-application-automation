@@ -46,8 +46,9 @@ _ASHBY_RE = re.compile(r"jobs\.ashbyhq\.com/([a-z0-9][a-z0-9_.-]*)", re.I)
 _SLUG_JUNK = {"embed", "jobs", "v1", "job_board", "job-boards", "boards", "api",
               "favicon", "robots", "sitemap", "application", "apply", "interview",
               "share", "_next", "static", "assets"}
-# Finance-focused default search terms (overridden by settings.discovery.title_keywords).
-DEFAULT_SEARCH_ROLES = ["financial analyst", "fp&a", "finance", "treasury"]
+# Software-engineering default search terms (overridden by settings.discovery.title_keywords).
+DEFAULT_SEARCH_ROLES = ["software engineer", "full-stack developer", "backend engineer",
+                        "software developer"]
 
 # US companies plausibly on Greenhouse. Wrong guesses are filtered out by the
 # live validation pass, so err on the side of including.
@@ -257,9 +258,9 @@ def classify_tokens(tokens: list[str], workers: int = 32) -> dict[str, list]:
 def harvest_web(queries: list[str] | None = None) -> set[str]:
     """Best-effort: scrape search engines for greenhouse board URLs."""
     queries = queries or [
-        'site:job-boards.greenhouse.io "financial analyst"',
-        'site:job-boards.greenhouse.io "fp&a"',
-        'site:boards.greenhouse.io "strategic finance"',
+        'site:job-boards.greenhouse.io "software engineer"',
+        'site:job-boards.greenhouse.io "full-stack developer"',
+        'site:boards.greenhouse.io "backend engineer"',
     ]
     found: set[str] = set()
     pat = re.compile(r"(?:job-)?boards\.greenhouse\.io/([a-z0-9]+)")

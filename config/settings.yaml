@@ -22,12 +22,26 @@ selection:
 # can get you flagged; keep this human-ish.
 delay_between_applications_seconds: 15
 
+# How many applications the Control Center fills AT THE SAME TIME. Each runs in
+# its own Chrome window + browser context, so e.g. 3 means three forms fill and
+# submit simultaneously (≈3x throughput). Shared writes (the dedupe DB, the Excel
+# log, the "ask me a question" prompt) are serialized internally, so this is safe.
+# The one residual race: two applies to the SAME company at the same instant can
+# fetch each other's emailed security code — different companies are fine, since
+# the code is matched by the company name in the email subject. 1 = old serial
+# behaviour. Keep it modest (1-5); too high risks rate-flagging and CPU thrash.
+# Env override: APPLY_CONCURRENCY=N.
+apply_concurrency: 3
+
 # Run the browser visibly (false) so you can watch, or headless (true).
 headless: false
 
-# When any answer was a best-guess (question not covered by your profile or the
-# answer cache), a VISIBLE run pauses this many seconds before clicking Submit
-# so you can correct it in the browser. 0 = never pause. Headless runs don't pause.
+# When any answer was a best-guess, the application is now always held as
+# dry_run instead of auto-submitted (see the "Dry-runs to submit" queue in the
+# dashboard) — it no longer pauses-then-submits-anyway. In a VISIBLE
+# (headless: false) run, this is how long the filled browser window stays
+# open afterward so you can actually look at it before it closes. 0 = close
+# immediately. Headless runs have no window, so this doesn't apply to them.
 review_pause_seconds: 45
 
 # Which browser to drive. "chrome" = your installed Google Chrome (visible window
@@ -46,11 +60,18 @@ watch_interval_minutes: 1
 # With neither configured, a visible (headless: false) run pauses so YOU can
 # type the code; headless runs report status "verify_needed" instead.
 email_verification:
-  code_initial_wait_seconds: 15  # pause this long after submit BEFORE fetching, so
-                                 # this application's fresh code arrives (and we don't
-                                 # grab a stale code from a prior submission)
-  code_wait_seconds: 180     # how long to wait for the code email to arrive
+  code_initial_wait_seconds: 45  # pause this long (Greenhouse submit AND MyGreenhouse
+                                 # login) BEFORE fetching, so this attempt's fresh code
+                                 # has ARRIVED and ranks first (and we don't grab a
+                                 # stale one from a prior attempt still in the inbox)
+  code_wait_seconds: 60     # then keep polling this long for the code email to arrive
+
   manual_wait_seconds: 240   # visible-browser wait for you to type it yourself
+
+# Don't re-apply to the SAME company + position (even under a different req-id, from
+# MyGreenhouse or any board) if it was already applied within this many days. The
+# exact same posting (same req-id) is never re-applied regardless. 0 = forever.
+dedup_window_days: 15
 
 # Skip jobs that show an INTERACTIVE captcha challenge (hCaptcha, reCAPTCHA
 # image grid) — those can't be auto-solved. Score-based reCAPTCHA Enterprise
@@ -63,56 +84,341 @@ skip_captcha_jobs: true
 discovery:
   # Title keywords. A job matches if its title contains ANY of these (case-insensitive).
   title_keywords:
-    - "Financial Analyst"
-    - "FP&A"
-    - "Finance"
-    - "Strategic Finance"
-    - "Financial Modeling"
-    - "Corporate Finance"
-    - "Financial Planning"
-    - "Treasury"
+    - "Software Engineer"
+    - "Software Analyst"
+    - "Software Developer"
+    - "Full-Stack"
+    - "Full Stack"
+    - "Backend"
+    - "Back-End"
+    - "Java Developer"
+    - "Java Engineer"
+    - "Distributed Systems"
+    - "System Design"
 
   # Skip defense / aerospace companies (SpaceX, Anduril, Palantir, Lockheed, etc.)
   # and any role whose title requires a security clearance / U.S. citizenship —
   # those need US-person status the candidate can't provide. Set false to include.
   exclude_defense: true
-  # Add more company tokens to skip here (lowercase board slugs):
-  defense_boards_extra: []
+  # Add more company tokens to skip here (lowercase board slugs). Found via a
+  # 2026-08-20 Needs Review audit: these clearance-required/export-control/
+  # defense-adjacent companies weren't in the built-in DEFENSE_BOARDS list, so
+  # they kept getting applied to despite exclude_defense — a "pending
+  # clearance" or "U.S. Persons only" requirement isn't something an F-1 STEM
+  # OPT candidate can satisfy, so these should never reach Needs Review at all.
+  defense_boards_extra:
+    - "darkwolfsolutions"          # Dark Wolf Solutions
+    - "muonspace"                  # Muon Space — export-control/ITAR language
+    - "m1technology"               # M1 Technology — "pending clearance"
+    - "ltconsulting"               # LT Consulting — "pending clearance"
+    - "federalitconsultingfeditc"  # Federal IT Consulting (FEDITC)
+    - "sti"                        # STI — Aerospace/UAS division
+    - "barbaricum"                 # Barbaricum
 
   # Optional: only keep jobs whose location contains ANY of these. Empty = anywhere.
-  locations:
-    - "Remote"
-    - "United States"
-    - "Texas"
-    - "Dallas"
-    - "New York"
-    - "San Francisco"
+  locations: [
+    "Remote",
+    "United States",
+    "Alabama",
+    "Alaska",
+    "Arizona",
+    "Arkansas",
+    "California",
+    "Colorado",
+    "Connecticut",
+    "Delaware",
+    "Florida",
+    "Georgia",
+    "Hawaii",
+    "Idaho",
+    "Illinois",
+    "Indiana",
+    "Iowa",
+    "Kansas",
+    "Kentucky",
+    "Louisiana",
+    "Maine",
+    "Maryland",
+    "Massachusetts",
+    "Michigan",
+    "Minnesota",
+    "Mississippi",
+    "Missouri",
+    "Montana",
+    "Nebraska",
+    "Nevada",
+    "New Hampshire",
+    "New Jersey",
+    "New Mexico",
+    "New York",
+    "North Carolina",
+    "North Dakota",
+    "Ohio",
+    "Oklahoma",
+    "Oregon",
+    "Pennsylvania",
+    "Rhode Island",
+    "South Carolina",
+    "South Dakota",
+    "Tennessee",
+    "Texas",
+    "Utah",
+    "Vermont",
+    "Virginia",
+    "Washington",
+    "West Virginia",
+    "Wisconsin",
+    "Wyoming",
+    "New York City",
+    "Los Angeles",
+    "Chicago",
+    "Houston",
+    "Phoenix",
+    "Philadelphia",
+    "San Antonio",
+    "San Diego",
+    "Dallas",
+    "San Jose",
+    "Austin",
+    "Jacksonville",
+    "Fort Worth",
+    "Columbus",
+    "Charlotte",
+    "San Francisco",
+    "Indianapolis",
+    "Seattle",
+    "Denver",
+    "Washington",
+    "Boston",
+    "El Paso",
+    "Nashville",
+    "Detroit",
+    "Oklahoma City",
+    "Portland",
+    "Las Vegas",
+    "Memphis",
+    "Louisville",
+    "Baltimore",
+    "Milwaukee",
+    "Albuquerque",
+    "Tucson",
+    "Fresno",
+    "Sacramento",
+    "Kansas City",
+    "Atlanta",
+    "Miami",
+    "Omaha",
+    "Colorado Springs",
+    "Raleigh",
+    "Virginia Beach",
+    "Long Beach",
+    "Mesa",
+    "Oakland",
+    "Minneapolis",
+    "Tulsa",
+    "Wichita",
+    "New Orleans",
+    "Arlington",
+    "Tampa",
+    "Aurora",
+    "Honolulu",
+    "Anaheim",
+    "Santa Ana",
+    "Corpus Christi",
+    "Riverside",
+    "Lexington",
+    "St. Louis",
+    "Stockton",
+    "Pittsburgh",
+    "Cincinnati",
+    "Anchorage",
+    "Plano",
+    "Orlando",
+    "Irvine",
+    "Newark",
+    "Durham",
+    "Chula Vista",
+    "Toledo",
+    "Fort Wayne",
+    "St. Petersburg",
+    "Laredo",
+    "Jersey City",
+    "Chandler",
+    "Madison",
+    "Lubbock",
+    "Scottsdale",
+    "Reno",
+    "Buffalo",
+    "Gilbert",
+    "Glendale",
+    "North Las Vegas",
+    "Winston-Salem",
+    "Chesapeake",
+    "Norfolk",
+    "Fremont",
+    "Garland",
+    "Irving",
+    "Hialeah",
+    "Boise",
+    "Richmond",
+    "Baton Rouge",
+    "Spokane",
+    "Des Moines",
+    "Modesto",
+    "Fayetteville",
+    "Birmingham",
+    "Rochester",
+    "Tacoma",
+    "Fontana",
+    "Oxnard",
+    "Moreno Valley",
+    "Morristown",
+    "Huntsville",
+    "Little Rock",
+    "Augusta",
+    "Amarillo",
+    "Yonkers",
+    "Akron",
+    "Shreveport",
+    "Mobile",
+    "Grand Rapids",
+    "Salt Lake City",
+    "Huntington Beach",
+    "Tallahassee",
+    "Overland Park",
+    "Knoxville",
+    "Worcester",
+    "Brownsville",
+    "Newport News",
+    "Santa Clarita",
+    "Providence",
+    "Jackson",
+    "Garden Grove",
+    "Oceanside",
+    "Tempe",
+    "Santa Rosa",
+    "Rancho Cucamonga",
+    "Cape Coral",
+    "Chattanooga",
+    "Fort Lauderdale",
+    "Ontario",
+    "Vancouver",
+    "Sioux Falls",
+    "Peoria",
+    "Pembroke Pines",
+    "Elk Grove",
+    "Salem",
+    "Springfield",
+    "Lancaster",
+    "Corona",
+    "Eugene",
+    "Palmdale",
+    "Salinas",
+    "Murfreesboro",
+    "Hayward",
+    "Frisco",
+    "Macon",
+    "Pomona",
+    "Cary",
+    "Alexandria",
+    "Escondido",
+    "Sunnyvale",
+    "Hollywood",
+    "Clarksville",
+    "Rockford",
+    "Joliet",
+    "Paterson",
+    "Savannah",
+    "Bridgeport",
+    "McKinney",
+    "Mesquite",
+    "Killeen",
+    "Torrance",
+    "Dayton",
+    "Pasadena",
+    "Orange",
+    "Fullerton",
+    "Thornton",
+    "Miramar",
+    "Olathe",
+    "Waco",
+    "McAllen",
+    "Burlington",
+    "Gainesville",
+    "Sterling Heights",
+    "Cedar Rapids",
+    "Columbia",
+    "New Haven",
+    "Enterprise",
+    "Topeka",
+    "Visalia",
+    "Simi Valley",
+    "Boulder",
+    "Bellevue",
+    "West Palm Beach",
+    "Charleston",
+    "Abilene",
+    "Round Rock",
+    "Ann Arbor",
+    "Lakeland",
+    "Hemet",
+    "Roanoke",
+    "Meridian",
+    "Denton",
+    "Midland",
+    "Wichita Falls",
+    "West Valley City",
+    "Surprise",
+    "Warren",
+    "Carrollton",
+    "Beaumont",
+    "El Cajon",
+    "Downey",
+    "Lowell",
+    "Provo",
+    "Pueblo",
+    "Palm Bay",
+    "Pompano Beach",
+    "Costa Mesa",
+    "Murrieta",
+    "Norman",
+    "South Bend",
+    "Manchester",
+    "Lakewood",
+    "Lawrence",
+    "Erie",
+    "Kenosha"
+]
 
   # Optional: DROP jobs whose title contains ANY of these (this is an EXCLUDE
-  # list — never put "Finance"/"Financial" here or every finance job is dropped).
+  # list — never put "Software"/"Engineer" here or every target role is dropped).
   title_excludes:
     - "Intern"
     - "Internship"
     - "Director"
     - "Vice President"
+    - "VP"          # abbreviation — "Vice President" alone missed "VP of Engineering"/"VP, Engineering"
     - "Head of"
 
   # Also scan the job DESCRIPTION (not just the title). Uses the more specific
   # description_keywords below so we don't match every role that says "finance".
   search_in_description: true
 
-  # Specific finance-domain phrases. A job also matches if its description
-  # contains ANY of these, even when the title isn't an obvious finance title
-  # (catches e.g. "Business Analyst" roles that are really FP&A).
+  # Specific software-domain phrases. A job also matches if its description
+  # contains ANY of these, even when the title isn't an obvious software title
+  # (catches e.g. a title like "Member of Technical Staff" that's really a
+  # backend/full-stack role).
   description_keywords:
-    - "financial planning and analysis"
-    - "fp&a"
-    - "financial modeling"
-    - "forecasting and budgeting"
-    - "budgeting and forecasting"
-    - "variance analysis"
-    - "financial analyst"
-    - "treasury"
+    - "software engineer"
+    - "software developer"
+    - "software analyst"
+    - "full-stack developer"
+    - "full-stack engineer"
+    - "full stack developer"
+    - "full stack engineer"
+    - "backend developer"
+    - "backend engineer"
+    - "web developer"
 
 # --- FRESHNESS PRIORITY ------------------------------------------------------
 # Apply to the newest listings first. Greenhouse exposes each job's listing
