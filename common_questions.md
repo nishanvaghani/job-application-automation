@@ -8,15 +8,15 @@ essay question (rare — none appeared in this sample).
 
 | Question (and its many phrasings) | Answered with | Source |
 |---|---|---|
-| First / Last Name, Email, Phone, Preferred First Name | Nishan / Vaghani / nishanvaghani01@… / +1 (945) 237-0936 | profile |
+| First / Last Name, Email, Phone, Preferred First Name | Firstname / Lastname / youremail@… / +1 (tel) | profile |
 | LinkedIn Profile | your LinkedIn URL | profile |
 | Website / Portfolio | *(blank — you have none; add to profile to fill)* | profile |
-| Current Company | Exponent Assembly | common_answers |
-| Country | United States | common_answers |
-| Location (City) | Dallas, TX | profile |
-| State / "Which U.S. State or Canadian Province…" | Texas | common_answers |
-| "Authorized to work…" / "eligible to work legally" / "work authorized" (×4 phrasings) | Yes, authorized via F-1 STEM OPT | common_answers |
-| "Require sponsorship / visa / immigration support…" (×5 phrasings) | Yes (will need H-1B when OPT ends) | common_answers |
+| Current Company | - | common_answers |
+| Country | - | common_answers |
+| Location (City) | - | profile |
+| State / "Which U.S. State or Canadian Province…" | - | common_answers |
+| "Authorized to work…" / "eligible to work legally" / "work authorized" (×4 phrasings) | - | common_answers |
+| "Require sponsorship / visa / immigration support…" (×5 phrasings) | - | common_answers |
 | "How did you hear / first learn about…" | Company website / career site / Google search / LinkedIn | common_answers |
 | "Previously employed at…" / "ever worked for…" | I have not previously been employed | common_answers |
 | "Willing to work onsite / hybrid role / from the office" | Yes | common_answers |
