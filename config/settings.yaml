@@ -1,0 +1,478 @@
+# ============================================================================
+# Run behaviour. Everything here is safe to edit by hand.
+# ============================================================================
+
+# --- SAFETY ------------------------------------------------------------------
+# When true, the bot clicks Submit after filling. When false, it fills +
+# screenshots and stops (review mode). Env override: AUTO_SUBMIT=true/false.
+auto_submit: true
+
+# How many to apply to per run/cycle. The bot ranks all matches by resume-fit
+# (then recency) and applies only to the TOP N — e.g. set to 2 to apply only to
+# the 2 best-matching, most-recent positions each cycle.
+max_applications_per_run: 2
+
+# How to pick which jobs to apply to when there are more matches than the cap:
+#   match  = best resume-fit first, then most recent  (recommended)
+#   recent = purely newest first (old behaviour)
+selection:
+  rank_by: match
+
+# Seconds to wait between applications. Rapid-fire submits look bot-like and
+# can get you flagged; keep this human-ish.
+delay_between_applications_seconds: 15
+
+# How many applications the Control Center fills AT THE SAME TIME. Each runs in
+# its own Chrome window + browser context, so e.g. 3 means three forms fill and
+# submit simultaneously (≈3x throughput). Shared writes (the dedupe DB, the Excel
+# log, the "ask me a question" prompt) are serialized internally, so this is safe.
+# The one residual race: two applies to the SAME company at the same instant can
+# fetch each other's emailed security code — different companies are fine, since
+# the code is matched by the company name in the email subject. 1 = old serial
+# behaviour. Keep it modest (1-5); too high risks rate-flagging and CPU thrash.
+# Env override: APPLY_CONCURRENCY=N.
+apply_concurrency: 3
+
+# Run the browser visibly (false) so you can watch, or headless (true).
+headless: false
+
+# When any answer was a best-guess, the application is now always held as
+# dry_run instead of auto-submitted (see the "Dry-runs to submit" queue in the
+# dashboard) — it no longer pauses-then-submits-anyway. In a VISIBLE
+# (headless: false) run, this is how long the filled browser window stays
+# open afterward so you can actually look at it before it closes. 0 = close
+# immediately. Headless runs have no window, so this doesn't apply to them.
+review_pause_seconds: 45
+
+# Which browser to drive. "chrome" = your installed Google Chrome (visible window
+# you can watch); "" = Playwright's bundled Chromium.
+browser_channel: "chrome"
+
+# Live watch mode (python -m src.main --watch): how often to poll for NEW posts.
+watch_interval_minutes: 1
+
+# --- EMAIL VERIFICATION (Greenhouse security code) ----------------------------
+# Clicking Submit makes Greenhouse email an 8-character code to your address and
+# disables the button until it's typed in. The bot fetches the code from Gmail
+# automatically once you've done a ONE-TIME setup — either:
+#   python -m src.main --gmail-auth          (Gmail API; recommended)
+# or set GMAIL_USER + GMAIL_APP_PASSWORD in .env (IMAP).
+# With neither configured, a visible (headless: false) run pauses so YOU can
+# type the code; headless runs report status "verify_needed" instead.
+email_verification:
+  code_initial_wait_seconds: 45  # pause this long (Greenhouse submit AND MyGreenhouse
+                                 # login) BEFORE fetching, so this attempt's fresh code
+                                 # has ARRIVED and ranks first (and we don't grab a
+                                 # stale one from a prior attempt still in the inbox)
+  code_wait_seconds: 60     # then keep polling this long for the code email to arrive
+
+  manual_wait_seconds: 240   # visible-browser wait for you to type it yourself
+
+# Don't re-apply to the SAME company + position (even under a different req-id, from
+# MyGreenhouse or any board) if it was already applied within this many days. The
+# exact same posting (same req-id) is never re-applied regardless. 0 = forever.
+dedup_window_days: 15
+
+# Skip jobs that show an INTERACTIVE captcha challenge (hCaptcha, reCAPTCHA
+# image grid) — those can't be auto-solved. Score-based reCAPTCHA Enterprise
+# (an invisible badge on nearly every Greenhouse form) is NOT skipped; the bot
+# fills and submits, and reports "captcha_blocked" only if a challenge appears
+# on submit. See the README "CAPTCHA reality" note.
+skip_captcha_jobs: true
+
+# --- JOB DISCOVERY -----------------------------------------------------------
+discovery:
+  # Title keywords. A job matches if its title contains ANY of these (case-insensitive).
+  title_keywords:
+    - "Software Engineer"
+    - "Software Analyst"
+    - "Software Developer"
+    - "Full-Stack"
+    - "Full Stack"
+    - "Backend"
+    - "Back-End"
+    - "Java Developer"
+    - "Java Engineer"
+    - "Python Developer"
+    - "Python Engineer"
+    - "Distributed Systems"
+    - "System Design"
+
+  # Skip defense / aerospace companies (SpaceX, Anduril, Palantir, Lockheed, etc.)
+  # and any role whose title requires a security clearance / U.S. citizenship —
+  # those need US-person status the candidate can't provide. Set false to include.
+  exclude_defense: true
+  # Add more company tokens to skip here (lowercase board slugs). Found via a
+  # 2026-08-20 Needs Review audit: these clearance-required/export-control/
+  # defense-adjacent companies weren't in the built-in DEFENSE_BOARDS list, so
+  # they kept getting applied to despite exclude_defense — a "pending
+  # clearance" or "U.S. Persons only" requirement rules these out, so they should never reach Needs Review at all.
+  defense_boards_extra:
+    - "darkwolfsolutions"          # Dark Wolf Solutions
+    - "muonspace"                  # Muon Space — export-control/ITAR language
+    - "m1technology"               # M1 Technology — "pending clearance"
+    - "ltconsulting"               # LT Consulting — "pending clearance"
+    - "federalitconsultingfeditc"  # Federal IT Consulting (FEDITC)
+    - "sti"                        # STI — Aerospace/UAS division
+    - "barbaricum"                 # Barbaricum
+
+  # Optional: only keep jobs whose location contains ANY of these. Empty = anywhere.
+  locations: [
+    "Remote",
+    "United States",
+    "Alabama",
+    "Alaska",
+    "Arizona",
+    "Arkansas",
+    "California",
+    "Colorado",
+    "Connecticut",
+    "Delaware",
+    "Florida",
+    "Georgia",
+    "Hawaii",
+    "Idaho",
+    "Illinois",
+    "Indiana",
+    "Iowa",
+    "Kansas",
+    "Kentucky",
+    "Louisiana",
+    "Maine",
+    "Maryland",
+    "Massachusetts",
+    "Michigan",
+    "Minnesota",
+    "Mississippi",
+    "Missouri",
+    "Montana",
+    "Nebraska",
+    "Nevada",
+    "New Hampshire",
+    "New Jersey",
+    "New Mexico",
+    "New York",
+    "North Carolina",
+    "North Dakota",
+    "Ohio",
+    "Oklahoma",
+    "Oregon",
+    "Pennsylvania",
+    "Rhode Island",
+    "South Carolina",
+    "South Dakota",
+    "Tennessee",
+    "Texas",
+    "Utah",
+    "Vermont",
+    "Virginia",
+    "Washington",
+    "West Virginia",
+    "Wisconsin",
+    "Wyoming",
+    "New York City",
+    "Los Angeles",
+    "Chicago",
+    "Houston",
+    "Phoenix",
+    "Philadelphia",
+    "San Antonio",
+    "San Diego",
+    "Dallas",
+    "San Jose",
+    "Austin",
+    "Jacksonville",
+    "Fort Worth",
+    "Columbus",
+    "Charlotte",
+    "San Francisco",
+    "Indianapolis",
+    "Seattle",
+    "Denver",
+    "Washington",
+    "Boston",
+    "El Paso",
+    "Nashville",
+    "Detroit",
+    "Oklahoma City",
+    "Portland",
+    "Las Vegas",
+    "Memphis",
+    "Louisville",
+    "Baltimore",
+    "Milwaukee",
+    "Albuquerque",
+    "Tucson",
+    "Fresno",
+    "Sacramento",
+    "Kansas City",
+    "Atlanta",
+    "Miami",
+    "Omaha",
+    "Colorado Springs",
+    "Raleigh",
+    "Virginia Beach",
+    "Long Beach",
+    "Mesa",
+    "Oakland",
+    "Minneapolis",
+    "Tulsa",
+    "Wichita",
+    "New Orleans",
+    "Arlington",
+    "Tampa",
+    "Aurora",
+    "Honolulu",
+    "Anaheim",
+    "Santa Ana",
+    "Corpus Christi",
+    "Riverside",
+    "Lexington",
+    "St. Louis",
+    "Stockton",
+    "Pittsburgh",
+    "Cincinnati",
+    "Anchorage",
+    "Plano",
+    "Orlando",
+    "Irvine",
+    "Newark",
+    "Durham",
+    "Chula Vista",
+    "Toledo",
+    "Fort Wayne",
+    "St. Petersburg",
+    "Laredo",
+    "Jersey City",
+    "Chandler",
+    "Madison",
+    "Lubbock",
+    "Scottsdale",
+    "Reno",
+    "Buffalo",
+    "Gilbert",
+    "Glendale",
+    "North Las Vegas",
+    "Winston-Salem",
+    "Chesapeake",
+    "Norfolk",
+    "Fremont",
+    "Garland",
+    "Irving",
+    "Hialeah",
+    "Boise",
+    "Richmond",
+    "Baton Rouge",
+    "Spokane",
+    "Des Moines",
+    "Modesto",
+    "Fayetteville",
+    "Birmingham",
+    "Rochester",
+    "Tacoma",
+    "Fontana",
+    "Oxnard",
+    "Moreno Valley",
+    "Morristown",
+    "Huntsville",
+    "Little Rock",
+    "Augusta",
+    "Amarillo",
+    "Yonkers",
+    "Akron",
+    "Shreveport",
+    "Mobile",
+    "Grand Rapids",
+    "Salt Lake City",
+    "Huntington Beach",
+    "Tallahassee",
+    "Overland Park",
+    "Knoxville",
+    "Worcester",
+    "Brownsville",
+    "Newport News",
+    "Santa Clarita",
+    "Providence",
+    "Jackson",
+    "Garden Grove",
+    "Oceanside",
+    "Tempe",
+    "Santa Rosa",
+    "Rancho Cucamonga",
+    "Cape Coral",
+    "Chattanooga",
+    "Fort Lauderdale",
+    "Ontario",
+    "Vancouver",
+    "Sioux Falls",
+    "Peoria",
+    "Pembroke Pines",
+    "Elk Grove",
+    "Salem",
+    "Springfield",
+    "Lancaster",
+    "Corona",
+    "Eugene",
+    "Palmdale",
+    "Salinas",
+    "Murfreesboro",
+    "Hayward",
+    "Frisco",
+    "Macon",
+    "Pomona",
+    "Cary",
+    "Alexandria",
+    "Escondido",
+    "Sunnyvale",
+    "Hollywood",
+    "Clarksville",
+    "Rockford",
+    "Joliet",
+    "Paterson",
+    "Savannah",
+    "Bridgeport",
+    "McKinney",
+    "Mesquite",
+    "Killeen",
+    "Torrance",
+    "Dayton",
+    "Pasadena",
+    "Orange",
+    "Fullerton",
+    "Thornton",
+    "Miramar",
+    "Olathe",
+    "Waco",
+    "McAllen",
+    "Burlington",
+    "Gainesville",
+    "Sterling Heights",
+    "Cedar Rapids",
+    "Columbia",
+    "New Haven",
+    "Enterprise",
+    "Topeka",
+    "Visalia",
+    "Simi Valley",
+    "Boulder",
+    "Bellevue",
+    "West Palm Beach",
+    "Charleston",
+    "Abilene",
+    "Round Rock",
+    "Ann Arbor",
+    "Lakeland",
+    "Hemet",
+    "Roanoke",
+    "Meridian",
+    "Denton",
+    "Midland",
+    "Wichita Falls",
+    "West Valley City",
+    "Surprise",
+    "Warren",
+    "Carrollton",
+    "Beaumont",
+    "El Cajon",
+    "Downey",
+    "Lowell",
+    "Provo",
+    "Pueblo",
+    "Palm Bay",
+    "Pompano Beach",
+    "Costa Mesa",
+    "Murrieta",
+    "Norman",
+    "South Bend",
+    "Manchester",
+    "Lakewood",
+    "Lawrence",
+    "Erie",
+    "Kenosha"
+]
+
+  # Optional: DROP jobs whose title contains ANY of these (this is an EXCLUDE
+  # list — never put "Software"/"Engineer" here or every target role is dropped).
+  title_excludes:
+    - "Intern"
+    - "Internship"
+    - "Director"
+    - "Vice President"
+    - "VP"          # abbreviation — "Vice President" alone missed "VP of Engineering"/"VP, Engineering"
+    - "Head of"
+
+  # Also scan the job DESCRIPTION (not just the title). Uses the more specific
+  # description_keywords below so we don't match every role that says "finance".
+  search_in_description: true
+
+  # Specific software-domain phrases. A job also matches if its description
+  # contains ANY of these, even when the title isn't an obvious software title
+  # (catches e.g. a title like "Member of Technical Staff" that's really a
+  # backend/full-stack role).
+  description_keywords:
+    - "software engineer"
+    - "software developer"
+    - "software analyst"
+    - "full-stack developer"
+    - "full-stack engineer"
+    - "full stack developer"
+    - "full stack engineer"
+    - "backend developer"
+    - "backend engineer"
+    - "web developer"
+
+# --- FRESHNESS PRIORITY ------------------------------------------------------
+# Apply to the newest listings first. Greenhouse exposes each job's listing
+# time (first_published), so we sort newest -> oldest before applying. With the
+# per-run cap, that means jobs posted within `tier_hours[0]` get applied first;
+# if there are none, it moves to tier_hours[1]; then everything older.
+freshness:
+  prioritize_newest_first: true
+  tier_hours: [3, 24]      # reporting/priority buckets: <=3h, then <=24h, then older
+  max_age_hours: 720       # apply to anything posted in the last 30 days (newest first).
+                           # The dedupe DB stops repeats, so a big window is safe.
+                           # Tighten with --hours N per run; null = no age limit at all.
+  fallback_to_last_24h: true   # when nothing NEW is found, apply to the last-24h
+                               # backlog (incl. jobs only dry-run-filled before)
+
+# --- LLM / ANSWER GENERATION -------------------------------------------------
+llm:
+  # MASTER SWITCH. true = use AI (Puter) for novel free-text questions like
+  # "Why do you want to work here?"; false = config + answer cache only.
+  # NOTE: when Puter has no credit (402), the bot auto-falls-back to the
+  # editable default_cover_letter template in profile.yaml — so these questions
+  # are still answered. Top up at puter.com (or set a paid OpenAI/Gemini key in
+  # .env) for genuinely AI-written answers. (Env override: USE_PUTER=true/false.)
+  use_puter: true
+
+  # Primary model used to answer screening questions. Puter model id format.
+  # NOTE: premium models (e.g. anthropic/claude-sonnet-4-6) cost Puter usage and
+  # can return 402 "insufficient_funds"; the cheap ones run on the free tier.
+  primary_model: "openai/gpt-5.4-nano"
+
+  # Fallbacks tried in order if the primary errors out.
+  fallback_models:
+    - "google/gemini-3.1-flash-lite"
+    - "openai/gpt-5.4-mini"
+
+  # If true, query ALL of [primary + fallbacks] for each free-text question and
+  # let a judge model pick the best answer. Higher quality, ~3x the token cost.
+  ensemble: false
+  judge_model: "openai/gpt-5.4-nano"
+
+  # Hard limit on free-text answer length (characters) unless the form asks for more.
+  max_answer_chars: 900
+
+  temperature: 0.4
+
+  # RELEVANCE GATE: before applying, a cheap/fast model reads the title + JD and
+  # confirms it's genuinely a finance-domain role for you (drops e.g. "Mobile
+  # Engineer, Treasury" that only matched a keyword). Strongly recommended ON.
+  relevance_filter: true
+  relevance_model: "google/gemini-3.1-flash-lite"
+
+  # Learned answer cache: reuse saved answers for repeat questions so Puter is
+  # only used for genuinely NEW/unique questions (answers.sqlite3). The company
+  # name is templated out, so one answer adapts to every employer.
+  answer_cache: true
+  answer_cache_threshold: 0.86   # 0-1; how similar a past question must be to reuse it
