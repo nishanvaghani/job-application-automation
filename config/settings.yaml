@@ -93,6 +93,8 @@ discovery:
     - "Back-End"
     - "Java Developer"
     - "Java Engineer"
+    - "Python Developer"
+    - "Python Engineer"
     - "Distributed Systems"
     - "System Design"
 

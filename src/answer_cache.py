@@ -10,11 +10,11 @@ one saved answer serves every company that asks the same thing.
 """
 from __future__ import annotations
 
-import re
 import sqlite3
 import threading
-from difflib import SequenceMatcher
 from pathlib import Path
+
+from .question_match import normkey as _normkey, same_question, similarity, template_company
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS answers (
@@ -26,14 +26,6 @@ CREATE TABLE IF NOT EXISTS answers (
     ts         TEXT DEFAULT CURRENT_TIMESTAMP
 );
 """
-
-
-def _normkey(question: str, company: str = "") -> str:
-    q = (question or "").lower()
-    if company:
-        q = q.replace(company.lower(), " ")
-    q = re.sub(r"[^a-z0-9 ]", " ", q)
-    return re.sub(r"\s+", " ", q).strip()
 
 
 class AnswerCache:
@@ -56,13 +48,12 @@ class AnswerCache:
             row = self.conn.execute("SELECT answer FROM answers WHERE qkey = ?", (key,)).fetchone()
             ans = row[0] if row else None
             if ans is None:  # fuzzy: find the closest prior question
-                best, score = None, 0.0
-                for qkey, answer in self.conn.execute("SELECT qkey, answer FROM answers"):
-                    r = SequenceMatcher(None, key, qkey).ratio()
-                    if r > score:
-                        best, score = answer, r
-                if best is not None and score >= self.threshold:
-                    ans = best
+                score = 0.0
+                for qkey, saved_q, answer in self.conn.execute(
+                        "SELECT qkey, question, answer FROM answers"):
+                    r = similarity(key, qkey, self.threshold)
+                    if r > score and same_question(key, qkey, question, saved_q or ""):
+                        ans, score = answer, r
             if ans is None:
                 return None
             self.conn.execute("UPDATE answers SET uses = uses + 1 WHERE qkey = ?", (key,))
@@ -73,7 +64,7 @@ class AnswerCache:
         key = _normkey(question, company)
         if not key or not (answer or "").strip():
             return
-        templated = re.sub(re.escape(company), "{company}", answer, flags=re.IGNORECASE) if company else answer
+        templated = template_company(answer, company)
         with self._lock:
             self.conn.execute(
                 """INSERT INTO answers (qkey, question, answer, field_type) VALUES (?, ?, ?, ?)

@@ -28,7 +28,7 @@ essay question (rare — none appeared in this sample).
 | Sexual orientation | Heterosexual / straight | common_answers |
 | Veteran / Military status | No, I am not a veteran or active member | common_answers |
 | Disability status | No | common_answers |
-| Years of experience | 5 | common_answers |
+| Years of experience | 6 | common_answers |
 
 **Coverage: 37/37 of the common questions answer with no Puter call.**
 

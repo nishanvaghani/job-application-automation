@@ -1,16 +1,129 @@
-# AI Auto-Apply — Greenhouse · Lever · Ashby (Puter-powered)
+# Autojob: AI job-application autopilot for Greenhouse · Lever · Ashby
 
-Autonomous pipeline that **discovers jobs** across three ATSes (Greenhouse, Lever,
-Ashby), uses AI to **write tailored answers** to every screening question, and
-**auto-submits** the application. The AI layer runs on [Puter](https://puter.com)'s
-OpenAI-compatible endpoint, so a single token gives you GPT, Claude, Gemini and
-500+ models under the "user-pays" model — no per-provider API keys.
+![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
+![Playwright](https://img.shields.io/badge/Playwright-browser%20automation-2EAD33?logo=playwright&logoColor=white)
+![LLM](https://img.shields.io/badge/LLM-GPT%20·%20Claude%20·%20Gemini-8A2BE2)
+![SQLite](https://img.shields.io/badge/SQLite-dedupe%20%2B%20audit-003B57?logo=sqlite&logoColor=white)
+![Chrome Extension](https://img.shields.io/badge/Chrome-extension-4285F4?logo=googlechrome&logoColor=white)
 
+An end-to-end pipeline that **finds** new software-engineering jobs across thousands of
+company career boards, **fills out** each application form in a real browser, **writes
+answers** to the screening questions with an LLM grounded in my resume, **gets past**
+the emailed security-code step, and **logs** every attempt. A web Control Center
+lets a human watch, steer, and step in at any point.
+
+I built this for my own job search. Over ten weeks it handled the full volume of applications for me:
+
+| Metric (Jul 5 – Sep 14, 2026) | Result |
+|---|---|
+| Applications submitted | **2,500+** (2,167 confirmed by the ATS + 337 sent without a confirmation page) |
+| Distinct companies applied to | **870+** |
+| Company career boards discovered automatically | **3,788** (2,056 Greenhouse · 1,460 Ashby · 272 Lever) |
+| Screening answers learned and reused | **3,822** |
+| Error rate across 3,682 attempts | **2.3%** |
+| Codebase | ~11.7k lines of Python (26 modules) + a Manifest V3 Chrome extension |
+
+![Control Center dashboard](docs/screenshots/dashboard.png)
+<sub>Screenshots use a demo workspace with a fictional candidate and sample history
+(`scripts/demo_sandbox.py`); the job postings under Find & Apply are real public listings.</sub>
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Board discovery<br/>Common Crawl + live API validation] --> B[Greenhouse / Lever / Ashby<br/>public job APIs]
+    B --> C[Match & rank<br/>title, location, resume fit, freshness]
+    C --> D[Dedupe<br/>SQLite: same role, any job ID]
+    D --> E[Playwright form filler<br/>parallel worker pool]
+    E --> F{Answer resolver}
+    F -->|1| F1[Profile + boilerplate]
+    F -->|2| F2[Curated answer bank]
+    F -->|3| F3[Learned answers<br/>fuzzy + semantic match]
+    F -->|4| F4[LLM grounded in resume]
+    F -->|5| F5[Ask the human<br/>Control Center]
+    F5 -. saved for next time .-> F3
+    E --> G[Submit + Gmail<br/>security-code retrieval]
+    G --> H[(SQLite audit log<br/>+ Excel export)]
+    H --> I[Reality check<br/>inbox-confirmed vs. claimed]
 ```
-discover (Greenhouse / Lever / Ashby board APIs)  →  match keywords  →  fill form (Playwright)
-        │                                                                      │
-        └───────────────── AI answers via Puter (GPT/Claude/Gemini) ──────────┘  →  submit
+
+## Engineering highlights
+
+- **One apply engine, three ATSes.** `src/apply.py` holds the shared form-filling
+  logic. Lever and Ashby are subclasses (`src/lever.py`, `src/ashby.py`) that override
+  only what differs, so a fix in one place reaches every portal.
+- **Answers that get smarter over time.** Each question goes through a fixed order:
+  profile → curated bank → learned cache → LLM → ask the human. Every answer is saved,
+  with the company name templated out, so the next company's version of the same
+  question is answered instantly. When text matching fails, an LLM paraphrase check
+  catches the rest ("Are you a U.S. citizen?" ≈ "Do you hold United States citizenship?").
+- **No fabrication by design.** The LLM only sees my resume and profile and is told
+  never to invent facts. Low-confidence guesses are **held as dry runs** in a
+  Needs Review queue instead of being submitted.
+- **Concurrency done carefully.** A pool of 1–5 browser workers applies in parallel.
+  SQLite (WAL) writes, the Excel log, and human prompts are serialized behind locks.
+  In-flight roles are reserved so two workers never apply to two postings of the
+  same job.
+- **Finds its own job supply.** `--expand-boards` harvests candidate board tokens
+  from the Common Crawl index, then checks each one against the ATS's public API
+  before adding it. Dead tokens are cached so they're never probed twice.
+- **Handles the security-code step.** After Submit, Greenhouse emails an 8-character
+  code. The bot reads it through the Gmail API (OAuth) or IMAP, matching on company
+  and time window so parallel applications don't grab each other's codes.
+- **Checks itself.** A "reality check" scans the inbox for confirmation emails and
+  compares them with what the bot *claims* it submitted, so silent failures show up.
+- **Debugged against real data.** For example, a generic keyword rule was silently
+  overriding 76 saved dropdown answers. I audited the whole answer store and fixed
+  the resolution order rather than patching one case (see [CHANGELOG.md](CHANGELOG.md)).
+- **Restarts lose nothing.** `scripts/restart_dashboard.sh` saves the live queue
+  before a restart and resubmits it afterwards.
+
+## Screenshots
+
+| Find & Apply: live postings ranked by resume fit | Analytics: 30-day activity, portal and outcome split |
+|---|---|
+| ![Find & Apply](docs/screenshots/find.png) | ![Analytics](docs/screenshots/analytics.png) |
+| **Applications: full audit log with per-row retry** | **Blockers: answer an unknown question once, reused everywhere** |
+| ![Applications](docs/screenshots/apps.png) | ![Blockers](docs/screenshots/blockers.png) |
+
+**Answer Brain:** every saved answer (curated bank, learned, profile) in one editable view.
+
+![Answer Brain](docs/screenshots/answers.png)
+
+## Tech stack
+
+**Python 3.10+** · **Playwright** (Chromium/Chrome automation) · **SQLite** (WAL, dedupe +
+audit) · **OpenAI-compatible LLM API** via [Puter](https://puter.com) (GPT, Claude, Gemini
+with fallback and an optional multi-model ensemble with a judge) · **Gmail API / IMAP** ·
+**openpyxl** · vanilla HTML/CSS/JS dashboard served from Python's standard library
+`http.server` · **Chrome extension** (Manifest V3) for filling forms by hand with the same answer engine.
+
+## Try the demo (no credentials needed)
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt && playwright install chromium
+python3 scripts/demo_sandbox.py                  # builds ./demo_sandbox with sample data
+cd demo_sandbox && python3 -m src.main --dashboard 8765
+# open http://localhost:8765  (dry-run only: nothing can be submitted)
 ```
+
+`python3 scripts/capture_screenshots.py` regenerates the images in `docs/screenshots/`
+from the running demo.
+
+## Responsible use
+
+The default is `auto_submit: false`: the bot fills the form and takes a screenshot,
+and a person decides. Guessed answers are always held for review, interactive CAPTCHAs
+are skipped rather than bypassed, and requests are throttled. Read
+[Known limitations](#known-limitations-read-this) before turning on auto-submit.
+
+---
+
+# Full documentation
+
+The rest of this README is the operator's manual: setup, configuration, and how each
+subsystem behaves.
 
 ## Features at a glance
 - **Three ATSes, one pipeline.** Greenhouse, Lever, and Ashby are scanned and
@@ -230,6 +343,9 @@ dashboard-only (no CLI flag).
   Set `max_age_hours` to ignore stale listings.
 - **Excel log.** Every attempt is appended to **`applications.xlsx`** — Date
   Applied, Time Applied, Company, Position, Location, Job URL, Status, Listed time.
+  It is a copy for reading; `applied.sqlite3` is the real record. A damaged log is
+  kept aside and rebuilt by itself, or run `.venv/bin/python -m src.excel_log`
+  to rebuild it (one row per job, without the listed time).
 - **To actually catch jobs within 3h of posting, run on a schedule.** One run
   applies to whatever's freshest *right now*; the dedupe DB means reruns never
   double-apply. Run it every 30–60 min, e.g. cron:
@@ -311,3 +427,13 @@ common_questions.md  human reference: common questions seen live and how they're
 ```
 
 See [CHANGELOG.md](CHANGELOG.md) for a history of notable changes.
+
+## Tests
+
+```bash
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pytest
+```
+
+The tests use temporary folders, a fake job board and a fake model. They never read
+your profile or saved answers, and never contact an outside host.

@@ -12,7 +12,7 @@ import time
 
 from playwright.sync_api import Page
 
-from .apply import GreenhouseApplier, _clean_label, _norm
+from .apply import GreenhouseApplier, _clean_label, _norm, pick_option
 from .discover import Job
 
 
@@ -71,8 +71,13 @@ class AshbyApplier(GreenhouseApplier):
         self._fill_button_groups(page, job)
         self._check_required_consents(page)
         self._tick("submitting…")
+        result = "rejected"
         for attempt in range(2):
-            if self._submit_ashby(page):
+            held = self._hold_if_guessed(page, shot, job, detail)
+            if held:
+                return held
+            result = self._submit_ashby(page)
+            if result == "submitted":
                 return "submitted", detail
             if self._spam_blocked(page):
                 block_shot = self.shots / f"{job.company}_{job.job_id}_captcha_blocked.png"
@@ -80,6 +85,10 @@ class AshbyApplier(GreenhouseApplier):
                 return ("captcha_blocked",
                         detail + f" (reCAPTCHA flagged the submission as spam — "
                         f"finish this one manually in your own browser; see {block_shot.name})")
+            if self._interactive_captcha(page):
+                return "captcha_blocked", detail + " (captcha challenge triggered on submit)"
+            if result == "unconfirmed":
+                break   # it may have gone through — a second click could file a duplicate
             if attempt == 0:
                 # React validation can report a required field as missing even
                 # when resume autofill visibly populated it. Re-commit then
@@ -100,7 +109,11 @@ class AshbyApplier(GreenhouseApplier):
                 page.wait_for_timeout(700)
         fail = self.shots / f"{job.company}_{job.job_id}_submit_failed.png"
         page.screenshot(path=str(fail), full_page=True)
-        return "error", detail + f" (submit not confirmed; see {fail.name})"
+        if result == "unconfirmed":
+            return "submitted_unconfirmed", detail + (
+                " (submit clicked; no confirmation seen — likely submitted, not retried "
+                f"to avoid a duplicate; see {fail.name})")
+        return "error", detail + f" (form not accepted; see {fail.name})"
 
     # ------------------------------------------------------------------ fields
     def _fill_ashby(self, page: Page, job: Job) -> tuple[int, int]:
@@ -143,19 +156,17 @@ class AshbyApplier(GreenhouseApplier):
             label = self._label_for(page, inp)
             if not label or "search" in _norm(label):
                 continue
-            # Ashby's location field is a type-ahead combobox. Guard against
-            # "Location - Zip Code"/"Location - City" style labels — they
-            # contain "location" but are plain (often number-only) inputs, not
-            # the combobox; routing them here means typing a city/state string
-            # into a number field (silently rejected), the combobox helper
-            # finds no real suggestion, and — see _fill_combobox — used to
-            # click an unrelated button elsewhere on the page instead.
-            if (self._is_combobox(inp) or any(w in _norm(label) for w in
-                                              ("where do you", "location", "work from", "based"))) \
-                    and not any(w in _norm(label) for w in ("zip", "postal code", "postcode")):
+            # Only a REAL type-ahead goes through the suggestion list. A label that
+            # merely mentions a place ("salary based on your location?") is an
+            # ordinary question and must get an ordinary answer.
+            combobox = self._is_combobox(inp)
+            n_label = _norm(label)
+            if (combobox and any(w in n_label for w in self._LOCATION_WORDS)
+                    and not any(w in n_label for w in ("zip", "postal code", "postcode"))):
                 if self._fill_combobox(page, inp, self.profile.get("location_city", "")):
                     filled += 1
-                continue
+                    continue
+                self._clear(inp)
             ftype = "textarea" if inp.evaluate("e=>e.tagName") == "TEXTAREA" else "text"
             known = self._known(label)
             required = inp.evaluate("e=>e.required||e.getAttribute('aria-required')==='true'")
@@ -163,6 +174,15 @@ class AshbyApplier(GreenhouseApplier):
                 continue
             val = self._resolve(label, ftype, None, job)
             if val and val.strip():
+                if combobox:
+                    if self._fill_combobox(page, inp, val):
+                        filled += 1
+                        asked += 0 if known else 1
+                        continue
+                    # Typed text that matches no suggestion may be dropped by the
+                    # form, so have it looked at before anything is submitted.
+                    self._clear(inp)
+                    self._flag_guess(label, f"{label} (no matching suggestion for '{val[:40]}')")
                 try:
                     inp.fill(val)
                     self._commit_field(inp)
@@ -259,13 +279,14 @@ class AshbyApplier(GreenhouseApplier):
             if not want:
                 continue
             # Already answered correctly? Don't re-click (that would toggle it off).
-            current = next((b["t"] for b in data["btns"] if b["on"]), None)
-            if current and _norm(current) == _norm(want):
+            choice = pick_option(want, [b["t"] for b in data["btns"]])
+            if choice is not None and data["btns"][choice]["on"]:
                 continue
-            btn = g.get_by_role("button", name=want, exact=True).first
-            if not btn.count():
-                btn = g.locator("button", has_text=want).first
-            if btn.count():
+            if choice is None:
+                if not any(u["question"] == label for u in self._uncertain):   # runs twice per form
+                    self._flag_guess(label, f"{label} (no option matches '{want[:40]}')", options=opts)
+            else:
+                btn = g.locator("button").nth(choice)
                 try:
                     btn.scroll_into_view_if_needed()
                     btn.click(timeout=3000)
@@ -274,6 +295,16 @@ class AshbyApplier(GreenhouseApplier):
                 except Exception:  # noqa: BLE001
                     pass
         return filled, asked
+
+    _LOCATION_WORDS = ("location", "where do you", "where are you", "based", "city", "reside",
+                       "live", "work from")
+
+    @staticmethod
+    def _clear(inp) -> None:
+        try:
+            inp.fill("")
+        except Exception:  # noqa: BLE001
+            pass
 
     def _is_combobox(self, inp) -> bool:
         try:
@@ -321,23 +352,20 @@ class AshbyApplier(GreenhouseApplier):
             return False
         return any(s in body for s in self._SPAM_BLOCK)
 
-    def _submit_ashby(self, page: Page) -> bool:
+    def _submit_ashby(self, page: Page) -> str:
+        """submitted | rejected | unconfirmed — see _submit_and_wait."""
         btn = page.locator("button:has-text('Submit Application'), "
                            "button:has-text('Submit application'), button[type='submit']").first
         if not btn.count():
-            return False
-        try:
-            btn.click(timeout=10000)
-        except Exception:  # noqa: BLE001
-            return False
-        for _ in range(20):
-            page.wait_for_timeout(750)
-            if "success" in (page.url or "").lower() or "confirmation" in (page.url or "").lower():
+            return "rejected"
+
+        def confirmed() -> bool:
+            url = (page.url or "").lower()
+            if "success" in url or "confirmation" in url:
                 return True
             try:
                 body = _norm(page.locator("body").inner_text())
             except Exception:  # noqa: BLE001
-                continue
-            if any(s in body for s in self.CONFIRM):
-                return True
-        return False
+                return False
+            return any(s in body for s in self.CONFIRM)
+        return self._submit_and_wait(page, btn, confirmed)

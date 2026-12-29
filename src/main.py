@@ -15,12 +15,12 @@ from datetime import datetime, timezone
 
 from .apply import GreenhouseApplier, applier_for
 from .config import load_config
-from .discover import Job, discover, discover_all, fetch_job
+from .discover import Job, discover, discover_all, fetch_job, fetch_posting
 from .excel_log import log_application
 from .llm import LLM
 from .match import rank_jobs
 from .resume import parse_resume
-from .tracker import Tracker, role_key
+from .tracker import UNKNOWN_TITLE, Tracker, has_title, role_key
 
 
 def select_to_apply(jobs: list[Job], cfg) -> list[Job]:
@@ -147,45 +147,76 @@ def _render_resume(r: dict) -> str:
     return "\n".join(out)
 
 
-def single_job_from_url(url: str) -> Job:
-    clean = url.split("?")[0].rstrip("/")
-    parts = [p for p in clean.split("/") if p]
+def _posting_job(ats: str, company: str, job_id: str, url: str, apply_url: str,
+                 known_title: str, known_company: str) -> Job:
+    """A Lever/Ashby job from its URL. The title goes into answer text and the
+    duplicate check, so look up the real one unless we already recorded it."""
+    found = None if has_title(known_title) else fetch_posting(ats, company, job_id)
+    return Job(company=company, job_id=job_id,
+               title=known_title if has_title(known_title) else (found.title if found else UNKNOWN_TITLE),
+               location=found.location if found else "", url=url,
+               description=found.description if found else "",
+               company_name=known_company or (found.company_name if found else company),
+               apply_url=apply_url, ats=ats)
 
-    if "jobs.ashbyhq.com" in url:
-        try:
-            host_i = parts.index("jobs.ashbyhq.com")
-        except ValueError:
-            host_i = 1
-        company = parts[host_i + 1] if len(parts) > host_i + 1 else "unknown"
-        job_id = parts[host_i + 2] if len(parts) > host_i + 2 else parts[-1]
-        apply_url = clean if clean.endswith("/application") else f"{clean}/application"
-        return Job(company=company, job_id=job_id, title="(single URL)", location="",
-                   url=url, company_name=company, apply_url=apply_url, ats="ashby")
 
-    if "jobs.lever.co" in url:
-        try:
-            host_i = parts.index("jobs.lever.co")
-        except ValueError:
-            host_i = 1
-        company = parts[host_i + 1] if len(parts) > host_i + 1 else "unknown"
-        job_id = parts[host_i + 2] if len(parts) > host_i + 2 else parts[-1]
-        apply_url = clean if clean.endswith("/apply") else f"{clean}/apply"
-        return Job(company=company, job_id=job_id, title="(single URL)", location="",
-                   url=url, company_name=company, apply_url=apply_url, ats="lever")
-
+def _split_job_url(url: str) -> tuple[str, str, str]:
+    """(ats, board token, job id) from a posting URL."""
+    parts = [p for p in url.split("?")[0].rstrip("/").split("/") if p]
+    for host, ats in (("jobs.ashbyhq.com", "ashby"), ("jobs.lever.co", "lever")):
+        if host in url:
+            i = parts.index(host) if host in parts else 1
+            return (ats, parts[i + 1] if len(parts) > i + 1 else "unknown",
+                    parts[i + 2] if len(parts) > i + 2 else parts[-1])
     # Parse around the ".../<token>/jobs/<id>" segment (works for job-boards.* and boards.*).
     token, job_id = "unknown", parts[-1]
     if "jobs" in parts:
         i = parts.index("jobs")
         job_id = parts[i + 1] if i + 1 < len(parts) else parts[-1]
         token = parts[i - 1] if i >= 1 else "unknown"
+    return "greenhouse", token, job_id
+
+
+def job_key_from_url(url: str) -> str:
+    """The tracker's key for this posting (same as Job.key)."""
+    ats, token, job_id = _split_job_url(url)
+    return Job(company=token, job_id=job_id, title="", location="", url=url, ats=ats).key
+
+
+def apply_once(tracker: Tracker, job: Job, run, within_days: int = 15, force: bool = False):
+    """Apply to `job` with `run()` -> (status, detail) and record the result.
+    None if it was skipped: another window is on it, or it was just finished
+    there. force: you named this job yourself, so past results don't block it."""
+    if not tracker.claim(job):
+        print(f"  · skip (being applied to in another window): {job.company_name or job.company} — {job.title}")
+        return None
+    try:
+        if not force and (tracker.already_handled(job.key)
+                          or tracker.role_done(job.company, job.title, within_days=within_days)):
+            print(f"  · skip (just applied in another window): {job.company_name or job.company} — {job.title}")
+            return None
+        status, detail = run()
+        tracker.record(job, status, detail)
+        return status, detail
+    finally:
+        tracker.release(job)
+
+
+def single_job_from_url(url: str, known_title: str = "", known_company: str = "") -> Job:
+    ats, token, job_id = _split_job_url(url)
+    clean = url.split("?")[0].rstrip("/")
+    if ats != "greenhouse":
+        page = {"ashby": "/application", "lever": "/apply"}[ats]
+        return _posting_job(ats, token, job_id, url, clean if clean.endswith(page) else clean + page,
+                            known_title, known_company)
     if token != "unknown":
         full = fetch_job(token, job_id)   # real title/description -> better tailored answers
         if full:
             return full
     canonical = f"https://job-boards.greenhouse.io/{token}/jobs/{job_id}" if token != "unknown" else url
-    return Job(company=token, job_id=job_id, title="(single URL)", location="",
-               url=url, company_name=token, apply_url=canonical)
+    return Job(company=token, job_id=job_id,
+               title=known_title if has_title(known_title) else UNKNOWN_TITLE, location="",
+               url=url, company_name=known_company or token, apply_url=canonical)
 
 
 # --------------------------------------------------------------------- freshness
@@ -314,8 +345,12 @@ def watch_loop(cfg, llm, interval_min: int) -> None:
                         print(f"   ⏭  Skipping (not a software role): {job.title}")
                         continue
                     print(f"   🌐 Opening in Chrome & applying [{job.ats}] → {job.company_name} — {job.title}")
-                    status, detail = applier_for(job, cfg, llm, ask_fn=terminal_ask).apply(job)
-                    tracker.record(job, status, detail)
+                    done = apply_once(
+                        tracker, job, lambda: applier_for(job, cfg, llm, ask_fn=terminal_ask).apply(job),
+                        within_days=int(cfg.settings.get("dedup_window_days", 15) or 0))
+                    if done is None:
+                        continue
+                    status, detail = done
                     log_application(excel_path, job, status, datetime.now(), detail)
                     print(f"   ✓ [{status}] {job.title}\n")
                     if status in ("submitted", "submitted_unconfirmed", "dry_run"):
@@ -490,7 +525,7 @@ def main() -> int:
             # different job_id) → skip without opening it.
             _dd = int(cfg.settings.get("dedup_window_days", 15) or 0)
             if not args.once and not args.all and tracker.role_done(job.company, job.title, within_days=_dd):
-                tracker.record(job, "skipped_duplicate", "duplicate role (company+title)")
+                tracker.record(job, "skipped_cooldown", "same role applied within the dedup window")
                 print(f"  · skip (already applied to this company+position in {_dd}d): "
                       f"{job.company_name or job.company} — {job.title}")
                 continue
@@ -504,9 +539,12 @@ def main() -> int:
 
             print(f"\n🌐 Opening in Chrome & applying [{job.ats}]:")
             _print_job(job, icon="→")
-            status, detail = applier_for(job, cfg, llm, ask_fn=terminal_ask).apply(job)
+            done = apply_once(tracker, job, lambda: applier_for(job, cfg, llm, ask_fn=terminal_ask).apply(job),
+                              within_days=_dd, force=bool(args.once or args.all))
+            if done is None:
+                continue
+            status, detail = done
             applied_dt = datetime.now()
-            tracker.record(job, status, detail)
             log_application(excel_path, job, status, applied_dt, detail)
             print(f"   ✓ [{status}] {detail}")
 

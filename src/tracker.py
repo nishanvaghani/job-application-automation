@@ -1,8 +1,10 @@
 """Tiny SQLite tracker so we never apply to the same job twice and keep a log."""
 from __future__ import annotations
 
+import os
 import re
 import sqlite3
+import time
 from pathlib import Path
 
 
@@ -13,6 +15,15 @@ def role_key(company: str, title: str) -> str:
     def n(s: str) -> str:
         return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", " ", (s or "").lower())).strip()
     return n(company) + "|" + n(title)
+
+
+# Title of a job rebuilt from its bare URL when the real one can't be found. It
+# says nothing about the role, so it must never count as "the same role".
+UNKNOWN_TITLE = "(single URL)"
+
+
+def has_title(title: str) -> bool:
+    return bool((title or "").strip()) and title != UNKNOWN_TITLE
 
 
 # Statuses that mean the form actually reached the ATS — used for the role-level
@@ -46,6 +57,27 @@ RETRYABLE = ("error",)
 MAX_ATTEMPTS = 3
 
 
+# A job (and its company+title) being applied to right now, by any process: the
+# dashboard's workers and a command-line run share this table.
+CLAIMS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS claims (
+    name    TEXT PRIMARY KEY,   -- job_key, or "role:<role_key>"
+    job_key TEXT, pid INTEGER, ts REAL
+);
+"""
+CLAIM_MAX_AGE = 2 * 3600        # no apply takes this long; guards against a reused pid
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        pass
+    return True
+
+
 class Tracker:
     def __init__(self, db_path: Path, retry_dry_run: bool = False,
                  same_thread: bool = True):
@@ -61,6 +93,7 @@ class Tracker:
             self.conn.execute("PRAGMA journal_mode=WAL")
             self.conn.execute("PRAGMA busy_timeout=5000")
         self.conn.execute(SCHEMA)
+        self.conn.execute(CLAIMS_SCHEMA)
         try:  # migrate pre-`attempts` databases
             self.conn.execute("ALTER TABLE applications ADD COLUMN attempts INTEGER DEFAULT 1")
         except sqlite3.OperationalError:
@@ -84,6 +117,8 @@ class Tracker:
         status, attempts = row
         if status == "dry_run" and self.retry_dry_run:
             return False
+        if status == "skipped_cooldown":    # a pause, not a decision: role_done() blocks it meanwhile
+            return False
         return not (status in RETRYABLE and attempts < MAX_ATTEMPTS)
 
     def applied_roles(self, within_days: int | None = None) -> set[str]:
@@ -99,12 +134,51 @@ class Tracker:
             cur = self.conn.execute("SELECT company, title, status FROM applications")
         out: set[str] = set()
         for company, title, status in cur:
-            if status in REACHED_ATS:
+            if status in REACHED_ATS and has_title(title):
                 out.add(role_key(company or "", title or ""))
         return out
 
     def role_done(self, company: str, title: str, within_days: int | None = None) -> bool:
-        return role_key(company, title) in self.applied_roles(within_days)
+        return has_title(title) and role_key(company, title) in self.applied_roles(within_days)
+
+    # ---------------------------------------------------- one applier per job
+    def claim(self, job) -> bool:
+        """Reserve this posting and its company+title. False if another worker or
+        process is applying to either. Check already_handled()/role_done() AFTER
+        claiming, or a job finished a moment ago is missed. Always release()."""
+        names = [job.key]
+        if has_title(job.title):
+            names.append("role:" + role_key(job.company, job.title))
+        marks = ",".join("?" * len(names))
+        with self.conn:                     # commits, or rolls back on an error
+            self.conn.execute("BEGIN IMMEDIATE")
+            for pid, ts in self.conn.execute(
+                    f"SELECT pid, ts FROM claims WHERE name IN ({marks})", names).fetchall():
+                if time.time() - ts < CLAIM_MAX_AGE and _alive(pid):
+                    return False
+            self.conn.executemany("INSERT OR REPLACE INTO claims VALUES (?,?,?,?)",
+                                  [(n, job.key, os.getpid(), time.time()) for n in names])
+        return True
+
+    def release(self, job) -> None:
+        with self.conn:
+            self.conn.execute("DELETE FROM claims WHERE job_key = ? AND pid = ?", (job.key, os.getpid()))
+
+    def mark_clicked(self, job) -> None:
+        """Write down that Submit is about to be clicked. If the bot dies before the
+        result is known, the job already counts as sent and is never repeated by
+        itself; otherwise record() replaces this."""
+        with self.conn:
+            self.conn.execute(
+                """INSERT INTO applications
+                     (job_key, company, title, url, status, detail, attempts, location, source, company_name)
+                   VALUES (?, ?, ?, ?, 'submitted_unconfirmed', ?, 0, ?, ?, ?)
+                   ON CONFLICT(job_key) DO UPDATE SET status=excluded.status, detail=excluded.detail,
+                     ts=CURRENT_TIMESTAMP""",
+                (job.key, job.company, job.title, job.url,
+                 "Submit was clicked, then the bot stopped before seeing the result",
+                 getattr(job, "location", "") or "", getattr(job, "source", "") or "boards",
+                 getattr(job, "company_name", "") or ""))
 
     def record(self, job, status: str, detail: str = "") -> None:
         location = getattr(job, "location", "") or ""
@@ -114,6 +188,8 @@ class Tracker:
             """INSERT INTO applications (job_key, company, title, url, status, detail, location, source, company_name)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(job_key) DO UPDATE SET
+                 title=CASE WHEN excluded.title IN ('', '(single URL)')
+                            THEN applications.title ELSE excluded.title END,
                  status=excluded.status, detail=excluded.detail, location=excluded.location,
                  source=excluded.source, company_name=excluded.company_name,
                  attempts=COALESCE(applications.attempts, 1) + 1, ts=CURRENT_TIMESTAMP""",

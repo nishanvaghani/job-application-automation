@@ -10,13 +10,11 @@ atomic-write pattern as learned.py.
 """
 from __future__ import annotations
 
-import json
-import os
 import re
-import tempfile
-import threading
 from datetime import datetime, timezone
 from pathlib import Path
+
+from .json_store import JsonStore
 
 _EXTS = (".pdf", ".docx", ".doc")
 _KIND_PATTERNS = {
@@ -25,63 +23,24 @@ _KIND_PATTERNS = {
 }
 
 
-class _Annotations:
+class _Annotations(JsonStore):
     """Keyed (by filename) JSON dict store: {filename: {tag, notes, active}}."""
 
-    def __init__(self, path: Path):
-        self.path = Path(path)
-        self._lock = threading.Lock()
-        self._data: dict = {}
-        self._mtime = 0.0
-        self._load()
-
-    def _load(self) -> None:
-        try:
-            mtime = self.path.stat().st_mtime
-        except OSError:
-            self._data = {}
-            self._mtime = 0.0
-            return
-        if mtime == self._mtime and self._data:
-            return
-        try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-            self._data = data if isinstance(data, dict) else {}
-        except Exception:  # noqa: BLE001
-            self._data = {}
-        self._mtime = mtime
-
-    def _write(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(dir=str(self.path.parent),
-                                   prefix=self.path.name + ".", suffix=".tmp")
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                fh.write(json.dumps(self._data, indent=2, ensure_ascii=False))
-            os.replace(tmp, self.path)
-        except BaseException:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-            raise
-        try:
-            self._mtime = self.path.stat().st_mtime
-        except OSError:
-            pass
+    kind = dict
 
     def get(self, filename: str) -> dict:
         with self._lock:
             self._load()
             return dict(self._data.get(filename, {}))
 
-    def set(self, filename: str, fields: dict) -> None:
-        with self._lock:
-            self._load()
+    def set(self, filename: str, fields: dict) -> bool:
+        with self._writing():
+            if not self._ready():
+                return False
             entry = self._data.setdefault(filename, {})
             entry.update(fields)
             entry["updated_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-            self._write()
+            return self._write()
 
 
 class DocumentRegistry:
@@ -149,5 +108,4 @@ class DocumentRegistry:
             for f in self._scan(kind):
                 if f.name != filename:
                     notes.set(f.name, {"active": False})
-        notes.set(filename, fields)
-        return True
+        return notes.set(filename, fields)

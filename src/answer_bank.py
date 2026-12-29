@@ -21,6 +21,8 @@ from pathlib import Path
 
 import yaml
 
+from .json_store import folder_lock, replacing
+
 
 def _norm(s: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9& ]", " ", (s or "").lower())).strip()
@@ -111,23 +113,25 @@ class AnswerBank:
         return out
 
     def update(self, match: str, answer: str) -> bool:
-        raw, changed = self._raw(), False
-        for e in raw:
-            if isinstance(e, dict) and self._kws(e) and self._key(self._kws(e)) == match:
-                e["answer"] = (answer or "").strip(); changed = True; break
-        if changed:
-            self._save_raw(raw)
+        with folder_lock(self.path.parent):     # read-change-write as one step
+            raw, changed = self._raw(), False
+            for e in raw:
+                if isinstance(e, dict) and self._kws(e) and self._key(self._kws(e)) == match:
+                    e["answer"] = (answer or "").strip(); changed = True; break
+            if changed:
+                self._save_raw(raw)
         return changed
 
     def delete(self, match: str) -> bool:
-        raw, keep, removed = self._raw(), [], False
-        for e in raw:
-            if (not removed and isinstance(e, dict) and self._kws(e)
-                    and self._key(self._kws(e)) == match):
-                removed = True; continue
-            keep.append(e)
-        if removed:
-            self._save_raw(keep)
+        with folder_lock(self.path.parent):
+            raw, keep, removed = self._raw(), [], False
+            for e in raw:
+                if (not removed and isinstance(e, dict) and self._kws(e)
+                        and self._key(self._kws(e)) == match):
+                    removed = True; continue
+                keep.append(e)
+            if removed:
+                self._save_raw(keep)
         return removed
 
     def _header(self) -> str:
@@ -147,5 +151,6 @@ class AnswerBank:
     def _save_raw(self, entries: list) -> None:
         body = yaml.safe_dump(entries, allow_unicode=True, sort_keys=False, width=88)
         header = self._header()
-        self.path.write_text((header + "\n\n" if header else "") + body, encoding="utf-8")
+        with replacing(self.path) as tmp:
+            tmp.write_text((header + "\n\n" if header else "") + body, encoding="utf-8")
         self._mtime = 0.0   # force a reload of the normalized match cache

@@ -158,6 +158,78 @@ STANDARD_PATTERNS: list[tuple[str, list[str]]] = [
 ]
 
 
+# Skills recognised inside "N years of experience with X" questions. The years
+# for each come from profile.yaml `skill_years`; a skill found here but not
+# listed there counts as 0. "Go" is matched case-sensitively on the raw label.
+_SKILL_PATTERNS = {
+    "java": r"\bjava\b", "spring boot": r"\bspring(?: ?boot)?\b", "python": r"\bpython\b",
+    "flask": r"\bflask\b", "javascript": r"\bjavascript\b|\bjs\b(?<!\.js)", "typescript": r"\btypescript\b",
+    "sql": r"\bsql\b", "node.js": r"\bnode(?:\.?js)?\b", "react": r"\breact(?:\.?js)?\b(?! ?-?native)",
+    "redux": r"\bredux\b", "hibernate": r"\bhibernate\b|\bjpa\b", "kafka": r"\bkafka\b",
+    "postgresql": r"\bpostgres(?:ql)?\b", "mysql": r"\bmysql\b", "mongodb": r"\bmongo(?:db)?\b",
+    "redis": r"\bredis\b", "aws": r"\baws\b|\bamazon web services\b", "docker": r"\bdocker\b",
+    "kubernetes": r"\bkubernetes\b|\bk8s\b", "terraform": r"\bterraform\b", "jenkins": r"\bjenkins\b",
+    "microservices": r"\bmicroservices?\b", "distributed systems": r"\bdistributed systems?\b",
+    # Not on the resume -> 0 unless added to skill_years.
+    "golang": r"\bgolang\b", "rust": r"\brust\b", "ruby": r"\bruby\b|\brails\b", "c#": r"\bc ?#",
+    ".net": r"\.net\b", "c++": r"\bc\+\+", "scala": r"\bscala\b", "elixir": r"\belixir\b",
+    "kotlin": r"\bkotlin\b", "swift": r"\bswift(?:ui)?\b", "ios": r"\bios\b", "android": r"\bandroid\b",
+    "react native": r"\breact ?-?native\b", "angular": r"\bangular(?:js)?\b", "vue": r"\bvue(?:\.?js)?\b",
+    "azure": r"\bazure\b", "gcp": r"\bgcp\b|\bgoogle cloud\b", "salesforce": r"\bsalesforce\b|\bapex\b",
+    "django": r"\bdjango\b", "nestjs": r"\bnest\.?js\b", "next.js": r"\bnext\.?js\b",
+    "snowflake": r"\bsnowflake\b", "databricks": r"\bdatabricks\b", "spark": r"\b(?:py)?spark\b",
+}
+# Lists where knowing ONE of the skills is enough.
+# ("at least one YEAR with A and B" is a length of time, not a choice of skill.)
+_ANY_OF_RE = re.compile(
+    r"\be\.g\.|\bsuch as\b|\b(?:at least one|one or more)\b(?!\W+(?:1\W+)?(?:\w+\W+)?years?\b)")
+_OR_RE = re.compile(r"\bor\b(?! more)")
+# A skill used in one of these fields is a different question from the skill
+# alone ("Python for hardware control") — leave it to saved answers / the LLM.
+_NICHE_FIELD_RE = re.compile(
+    r"\bhardware\b|\bembedded\b|\brobot|\bfirmware\b|\bmachine learning\b|\bdata (?:architecture|science)\b")
+# "N years of <only these words> experience" is about total experience.
+_GENERAL_EXPERIENCE_WORDS = frozenset(
+    "a an the of in as and or with your our you have do how many years year more plus at least "
+    "minimum over between than total overall professional relevant related prior previous full time fulltime "
+    "part hands on work working industry job practical paid commercial solid recent direct directly "
+    "experience experiences expertise software engineer engineers engineering developer development "
+    "developing developers building backend back end fullstack stack full programming coding computer "
+    "professionally production applications application systems excluding including internships "
+    "internship academics education bootcamp not do include this response please currently possess "
+    "master masters bachelor bachelors degree are is there similar role roles position required for to be by we i s does it if so".split())
+_NUMBER_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
+                 "eight": 8, "nine": 9, "ten": 10, "twelve": 12, "fifteen": 15}
+
+# Dallas-Fort Worth places, for "do you currently live near X?" gates.
+_LOCAL_AREA_RE = re.compile(
+    r"\b(?:dallas|dfw|fort worth|plano|frisco|irving|richardson|carrollton|addison|garland|"
+    r"mckinney|allen, tx|grapevine|lewisville|las colinas)\b")
+# The candidate must be the one living/commuting there: "Do you live near X?",
+# not "Do you know anyone based in X?". Only adverbs may sit in between.
+_LIVES_NEAR_RE = re.compile(
+    r"\b(?:do|are|can|will|would) you\b"
+    r"(?:\s+(?:currently|presently|now|already|physically|permanently|either|also|able to|willing to|"
+    r"open to))*\s+(?:live|living|located|based|reside|residing|local|within|commute|commuting)\b"
+    r"[^.?!]{0,80}?(?=" + _LOCAL_AREA_RE.pattern + ")")
+_NOT_ABOUT_LIVING_RE = re.compile(
+    r"\bsponsor|\bnon-? ?compet|\brestrict|\brelat(?:ed|ive|ion)|\bfamily\b|\boutside\b|\bmore than\b|"
+    r"\baway from\b|\bfar from\b")
+# "worked for <company> or its affiliates", as opposed to a consent sentence
+# that merely mentions affiliates.
+_AFFILIATE_EMPLOYMENT_RE = re.compile(
+    r"\b(?:been|ever|previously|currently|presently|formerly) (?:been )?(?:employed|work(?:ed|ing)?|"
+    r"interned|contracted)\b|\bemployee\b|\bdo you (?:currently |now )?work\b|\b(?:employment|contractor) "
+    r"(?:with|by|for|at|of)\b")
+_CONSENT_RE = re.compile(
+    r"\bconsent|\bagree\b|\backnowledge|\bprivacy\b|\bprocess|\bcontact|\bshar(?:e|ing)\b|"
+    r"\bauthoriz|\beligib|\bsponsor")
+_NUM = r"\d+(?:\.\d+)?"
+_YEAR_RANGE_RE = re.compile(
+    rf"(?:({_NUM})\s*(?:-|–|—|to)\s*{_NUM}|between ({_NUM}) and {_NUM})"
+    r"(?=\s*(?:\+|or more|plus)?\s*years?\b)")
+
+
 def _norm(text: str) -> str:
     # Typographic apostrophes ("Master's degree") are a different character
     # than the straight one profile.yaml is typed with — without folding them
@@ -463,7 +535,9 @@ class QuestionAnswerer:
         n = _norm(label)
         if "family" in n or "relative" in n:
             return None
-        strong = ("employed with", "employee of", "been employed with", "affiliate",
+        if ("affiliate" in n and _AFFILIATE_EMPLOYMENT_RE.search(n) and not _CONSENT_RE.search(n)):
+            return "No"
+        strong = ("employed with", "employee of", "been employed with",
                   "former employee", "current or former employee", "work for us",
                   "worked for us", "employed by us")
         weak = ("worked at", "previously worked", "ever worked")
@@ -753,6 +827,62 @@ class QuestionAnswerer:
             return None
         return "Yes" if have >= min(mentioned) else "No"
 
+    def experience_years_for(self, label: str) -> float | None:
+        """Years of experience a question is really asking about: the years in
+        the named skill(s) (profile `skill_years`), or the career total when it
+        names no particular skill. None when it asks about something this can't
+        place ("civil engineering", "sales") — never assume the career total,
+        that is how "5+ years of Python?" used to get a false Yes."""
+        n = _norm(label)
+        known = {str(k).lower(): float(v) for k, v in (self.profile.get("skill_years") or {}).items()}
+        n = re.sub(r"\band ?/ ?or\b", "or", n)
+        if re.search(r"\bGo\b(?! to\b)", label or ""):
+            n = re.sub(r"\bgo\b(?! to\b)", "golang", n)
+
+        def years_in(text: str) -> list[float]:
+            return [known.get(s, 0.0) for s, pat in _SKILL_PATTERNS.items() if re.search(pat, text)]
+
+        found = years_in(n)
+        if found:
+            if _NICHE_FIELD_RE.search(n):
+                return None
+            if _ANY_OF_RE.search(n):
+                return max(found)
+            # "A and (B or C)": every "and" part must hold; "or" within a part
+            # needs only its best skill.
+            parts = [(p, years_in(p)) for p in re.split(r"\band\b", n)]
+            return min(max(y) if _OR_RE.search(p) else min(y) for p, y in parts if y)
+        words = re.findall(r"[a-z]+", n)
+        if all(w in _GENERAL_EXPERIENCE_WORDS or w in _NUMBER_WORDS for w in words):
+            try:
+                return float(re.sub(r"[^0-9.]", "", str(self.common.get("years_of_experience", "") or "")))
+            except ValueError:
+                return None
+        return None
+
+    def skill_years_answer(self, label: str, options) -> str | None:
+        """"How many years of experience do you have with Python?" -> years in
+        THAT skill. Career-total questions keep going through the normal chain."""
+        n = _norm(label)
+        if not re.search(r"\bhow many years?\b|^(?:total )?years of\b", n) or _is_yes_no_options(options):
+            return None
+        if not any(re.search(p, n) for p in _SKILL_PATTERNS.values()) and not re.search(r"\bGo\b(?! to\b)", label):
+            return None
+        have = self.experience_years_for(label)
+        if have is None:
+            return None
+        return f"{have:g}" if options else str(round(have))
+
+    def local_area_answer(self, label: str, options) -> str | None:
+        """"Do you live within commuting distance of Dallas?" -> Yes. Saved
+        answers for other cities are No, and their wording is close enough to
+        fuzzy-match a Dallas question."""
+        n = _norm(label)
+        if (_is_yes_no_options(options) and _LIVES_NEAR_RE.search(n)
+                and not _NOT_ABOUT_LIVING_RE.search(n)):
+            return "Yes"
+        return None
+
     def experience_threshold_answer(self, label: str, options) -> str | None:
         """"Do you have at least 3 years of experience with X?" style Yes/No
         gates: the "years_of_experience" category (matched later, in
@@ -760,8 +890,8 @@ class QuestionAnswerer:
         "years of experience", including these boolean gates — same failure
         as the degree gate above: a bare number can't snap to ["Yes","No"] and
         falls back to the unsafe "No" guess. Resolved here by extracting the
-        required threshold and comparing to profile.common_answers.
-        years_of_experience. Handles the "7 years (5 with a Master's)"/"7
+        required threshold and comparing to the years in the skill it names
+        (see experience_years_for), or the career total if it names none. Handles the "7 years (5 with a Master's)"/"7
         years... or if you have a Master's degree, 5 years" leveling phrasing
         some ATS templates use, by taking the Master's-adjusted (lower)
         number when the profile's degree is a Master's. None if this isn't a
@@ -771,8 +901,11 @@ class QuestionAnswerer:
         if not _is_yes_no_options(options):
             return None
         n = _norm(label)
-        if "year" not in n or "experience" not in n:
+        if "year" not in n or not any(w in n for w in ("experience", "expertise", "proficien")):
             return None
+        n = re.sub(r"\b(" + "|".join(_NUMBER_WORDS) + r")\b(?=[^.?]{0,12}\byears?\b)",
+                   lambda m: str(_NUMBER_WORDS[m.group(1)]), n)
+        n = _YEAR_RANGE_RE.sub(lambda m: m.group(1) or m.group(2), n)   # "5-7 years" asks for 5
         has_masters = "master" in str(self.common.get("degree", "") or "").lower()
         required = None
         if has_masters:
@@ -780,13 +913,12 @@ class QuestionAnswerer:
             if m:
                 required = int(m.group(1))
         if required is None:
-            nums = [int(x) for x in re.findall(r"(\d+)\)?\+?\s*years?", n)]
+            nums = [float(x) for x in re.findall(rf"({_NUM})\)?\s*(?:\+|or more|plus)?\s*years?", n)]
             if not nums:
                 return None
             required = min(nums) if (has_masters and "master" in n and len(nums) > 1) else nums[0]
-        try:
-            have = float(re.sub(r"[^0-9.]", "", str(self.common.get("years_of_experience", "") or "")) or 0)
-        except ValueError:
+        have = self.experience_years_for(label)
+        if have is None:
             return None
         return "Yes" if have >= required else "No"
 
@@ -896,6 +1028,12 @@ class QuestionAnswerer:
         exp_gate = self.experience_threshold_answer(label, options)
         if exp_gate is not None:
             return exp_gate
+        skill_years = self.skill_years_answer(label, options)
+        if skill_years is not None:
+            return skill_years
+        local_area = self.local_area_answer(label, options)
+        if local_area is not None:
+            return local_area
         perm_auth = self.perm_work_auth_answer(label, options)
         if perm_auth is not None:
             return perm_auth
@@ -1005,7 +1143,7 @@ class QuestionAnswerer:
                 return banked
         q = QuestionContext(
             question=label, field_type=ftype, options=options,
-            company=company, job_title=job_title,
+            company=company, job_title=job_title, cacheable=not why_company,
         )
         out = self.llm.answer(q)
         src = getattr(self.llm, "last_source", "")
@@ -1019,6 +1157,8 @@ class QuestionAnswerer:
             return out
         if out and src == "model":
             self.record_qa(label, ftype, out, company, cache=not why_company)
+            return out
+        if out and src == "cache":   # the model answered this before: as good as asking it again
             return out
         # Nothing knew the answer. Ask the user (if a prompt is wired) and learn it.
         if self.ask_fn is not None:
@@ -1059,7 +1199,8 @@ class QuestionAnswerer:
         # whichever option happened to score highest on shared words.
         if ftype in ("select", "boolean") and len(options) > 1 and self.llm.puter_enabled:
             q = QuestionContext(question=label, field_type=ftype, options=options,
-                                company=company, job_title=job_title)
+                                company=company, job_title=job_title,
+                                cacheable=not self.is_why_company_question(label, company))
             try:
                 llm_out = self.llm.answer(q)
             except Exception:  # noqa: BLE001
@@ -1105,7 +1246,10 @@ class QuestionAnswerer:
         # silently answers a Yes/No compliance question with a city string, which
         # snaps to the safe default "No" — the opposite of willing_onsite: "Yes".
         loc = str(self.profile.get("location_city", "") or "")
-        if loc and "relocat" not in n and len(n) <= 80:
+        # Pay questions mention the place without asking for it ("salary
+        # expectation based on your location?").
+        if (loc and "relocat" not in n and len(n) <= 80
+                and not re.search(r"\bsalar|\bcompensation\b|\bpay\b|\brate\b|\bwage", n)):
             if "location" in n or "where are you based" in n or "based in" in n:
                 return loc
             # Rstrip trailing ":"/"?" — Greenhouse's structured-field labels are
@@ -1138,6 +1282,14 @@ class QuestionAnswerer:
         if any(p in n for p in ("start date month", "start date year", "end date month", "end date year")):
             return ""
         for key, pats in COMMON_PATTERNS:
+            # The years in the skill the question names. The career total must not
+            # answer "years of experience with <skill>", and nothing answers it
+            # for a field that can't be placed.
+            if key == "years_of_experience" and any(p in n for p in pats):
+                years = self.experience_years_for(label)
+                if years is None:
+                    continue
+                return f"{years:g}" if options else str(round(years))
             # "If you do not consider yourself Hispanic or Latino, please select
             # the race/ethnicity…" mentions Hispanic but ASKS for race. (The OMB
             # definition "…regardless of race" inside a true Hispanic/Latino

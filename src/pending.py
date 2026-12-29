@@ -19,71 +19,30 @@ companies is a single entry (with the companies and a seen-count recorded).
 """
 from __future__ import annotations
 
-import json
-import re
-import threading
 from datetime import datetime, timezone
-from pathlib import Path
+
+# The same key LearnedAnswers uses, so a pending key maps 1:1 onto a learned key.
+from .json_store import JsonStore
+from .question_match import normkey as _normkey
 
 
-def _normkey(question: str, company: str = "") -> str:
-    """Identical to learned._normkey so a pending key maps 1:1 onto a learned key."""
-    q = (question or "").lower()
-    if company:
-        q = q.replace(company.lower(), " ")
-    q = re.sub(r"[^a-z0-9 ]", " ", q)
-    return re.sub(r"\s+", " ", q).strip()
-
-
-class PendingQuestions:
+class PendingQuestions(JsonStore):
     """File-backed, thread-safe queue of unanswered questions (idempotent by key)."""
-
-    def __init__(self, path: Path):
-        self.path = Path(path)
-        self._lock = threading.Lock()
-        self._items: list[dict] = []
-        self._mtime = 0.0
-        self._load()
-
-    # ------------------------------------------------------------------ file io
-    def _load(self) -> None:
-        try:
-            mtime = self.path.stat().st_mtime
-        except OSError:
-            self._items = []
-            self._mtime = 0.0
-            return
-        if mtime == self._mtime and self._items:
-            return
-        try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-            self._items = data if isinstance(data, list) else []
-        except Exception:  # noqa: BLE001 — corrupt/empty file -> start fresh
-            self._items = []
-        self._mtime = mtime
-
-    def _write(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(self._items, indent=2, ensure_ascii=False),
-                             encoding="utf-8")
-        try:
-            self._mtime = self.path.stat().st_mtime
-        except OSError:
-            pass
 
     # ------------------------------------------------------------------ mutate
     def add(self, question: str, options=None, company: str = "",
-            role: str = "", field_type: str = "") -> None:
+            role: str = "", field_type: str = "") -> bool:
         """Queue an unknown question. Idempotent: re-asking the same question (by
         normalized key) just bumps its seen-count and records the new company."""
         key = _normkey(question, company)
         if not key:
-            return
+            return False
         opts = [str(o) for o in (options or []) if str(o).strip()]
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        with self._lock:
-            self._load()
-            for it in self._items:
+        with self._writing():
+            if not self._ready():
+                return False
+            for it in self._data:
                 if it.get("match") == key:
                     it["seen"] = int(it.get("seen", 1)) + 1
                     it["last_seen"] = now
@@ -92,9 +51,8 @@ class PendingQuestions:
                     cos = it.setdefault("companies", [])
                     if company and company not in cos:
                         cos.append(company)
-                    self._write()
-                    return
-            self._items.append({
+                    return self._write()
+            self._data.append({
                 "match": key,
                 "question": question,
                 "options": opts,
@@ -105,30 +63,27 @@ class PendingQuestions:
                 "first_seen": now,
                 "last_seen": now,
             })
-            self._write()
+            return self._write()
 
-    def remove(self, key: str) -> None:
-        with self._lock:
-            self._load()
-            before = len(self._items)
-            self._items = [it for it in self._items if it.get("match") != key]
-            if len(self._items) != before:
-                self._write()
+    def remove(self, key: str) -> bool:
+        with self._writing():
+            if not self._ready():
+                return False
+            before = len(self._data)
+            self._data = [it for it in self._data if it.get("match") != key]
+            if len(self._data) != before:
+                return self._write()
+            return False
 
-    def remove_for(self, question: str, company: str = "") -> None:
+    def remove_for(self, question: str, company: str = "") -> bool:
         """Clear any queued entry for this question — same normalized key
         LearnedAnswers uses — so a question answered live (or otherwise resolved)
         doesn't keep sitting in the Blockers queue asking to be answered again."""
         key = _normkey(question, company)
-        if key:
-            self.remove(key)
+        return bool(key) and self.remove(key)
 
     # ------------------------------------------------------------------ read
     def list(self) -> list[dict]:
         with self._lock:
             self._load()
-            return list(self._items)
-
-    def __len__(self) -> int:
-        self._load()
-        return len(self._items)
+            return list(self._data)

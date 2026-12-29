@@ -9,45 +9,16 @@ recent MAX_ENTRIES so this never grows unbounded over months of use.
 """
 from __future__ import annotations
 
-import json
-import os
-import tempfile
-import threading
 from datetime import datetime, timezone
-from pathlib import Path
+
+from .json_store import JsonStore
 
 MAX_ENTRIES = 1000
 
 
-class SemanticMatchLog:
-    def __init__(self, path: Path):
-        self.path = Path(path)
-        self._lock = threading.Lock()
-
-    def _load(self) -> list[dict]:
-        try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-            return data if isinstance(data, list) else []
-        except Exception:  # noqa: BLE001 — corrupt/missing file -> start fresh
-            return []
-
-    def _write(self, items: list[dict]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(dir=str(self.path.parent),
-                                   prefix=self.path.name + ".", suffix=".tmp")
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                fh.write(json.dumps(items, indent=2, ensure_ascii=False))
-            os.replace(tmp, self.path)
-        except BaseException:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-            raise
-
+class SemanticMatchLog(JsonStore):
     def record(self, question: str, company: str, candidates: list[str],
-               matched: bool, matched_question: str = "") -> None:
+               matched: bool, matched_question: str = "") -> bool:
         entry = {
             "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "question": question,
@@ -56,17 +27,18 @@ class SemanticMatchLog:
             "matched": matched,
             "matched_question": matched_question if matched else "",
         }
-        with self._lock:
-            items = self._load()
-            items.append(entry)
-            if len(items) > MAX_ENTRIES:
-                items = items[-MAX_ENTRIES:]
-            self._write(items)
+        with self._writing():
+            if not self._ready():
+                return False
+            self._data = [*self._data, entry][-MAX_ENTRIES:]
+            return self._write()
 
     def summary(self) -> dict:
         """Calls made, matches found, hit rate — the numbers that actually
         answer 'how much does this cost / how often does it help'."""
-        items = self._load()
+        with self._lock:
+            self._load()
+            items = list(self._data)
         calls = len(items)
         hits = sum(1 for it in items if it.get("matched"))
         return {

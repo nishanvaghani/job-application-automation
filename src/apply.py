@@ -28,6 +28,25 @@ from .uncertain import ReviewQueue, SkippedQuestions
 from .llm import LLM
 
 from .question_answerer import QuestionAnswerer, _norm, _is_history_date_subfield
+from .tracker import Tracker, has_title
+
+
+def pick_option(want: str, options: list[str]) -> int | None:
+    """Index of the option that says `want`: an exact match anywhere in the list
+    first, then the first option that opens with it as whole words, then the only
+    one that contains it. Never part of a word: "male" is not "Female"."""
+    w = _norm(want)
+    if not w:
+        return None
+    texts = [_norm(o) for o in options]
+    if w in texts:
+        return texts.index(w)
+    whole = re.compile(rf"(?<!\w){re.escape(w)}(?![\w+#])")     # "C" is not "C++"
+    opens = [i for i, t in enumerate(texts) if whole.match(t)]
+    if opens:
+        return opens[0]
+    inside = [i for i, t in enumerate(texts) if whole.search(t)]
+    return inside[0] if len(inside) == 1 else None
 
 
 class GreenhouseApplier:
@@ -81,6 +100,10 @@ class GreenhouseApplier:
             cfg, llm, self.learned, self.pending, self.answer_bank, self.skip_review,
             flag_guess_cb=self._flag_guess,
         )
+        # True from the moment Submit may have been clicked. After that nothing in
+        # this run may start the application over: see _click_submit / apply().
+        self._job: Job | None = None      # set by apply(); see _click_submit
+        self._submit_clicked = False
         # Live step-by-step status, set by the dashboard so the "Applying…" row
         # in Live Activity actually updates (filling fields, waiting on a
         # security code, submitting…) instead of freezing on "opening Chrome"
@@ -106,6 +129,8 @@ class GreenhouseApplier:
             pass
 
     def _auto_submit(self) -> bool:
+        if self.cfg.never_submit:
+            return False
         return self.cfg.auto_submit if self.submit_override is None else self.submit_override
 
     def _pause_for_guess_review(self, page: Page) -> None:
@@ -128,7 +153,10 @@ class GreenhouseApplier:
     def apply(self, job: Job) -> tuple[str, str]:
         """Returns (status, detail). status in {submitted, dry_run, skipped_captcha, error}.
         Relaunches and retries ONCE if the browser/page is closed mid-apply (a
-        common cause of half-filled forms when driving a visible Chrome)."""
+        common cause of half-filled forms when driving a visible Chrome) — but
+        never once Submit was clicked, when a second run would file a duplicate."""
+        self._submit_clicked = False
+        self._job = job
         for attempt in range(2):
             with sync_playwright() as pw:
                 browser = self._launch_browser(pw)
@@ -136,8 +164,12 @@ class GreenhouseApplier:
                 try:
                     return self._run(page, job)
                 except PWTimeout as exc:
+                    if self._submit_clicked:
+                        return self._lost_after_submit(exc)
                     return "error", f"timeout: {str(exc).splitlines()[0][:120]}"
                 except Exception as exc:  # noqa: BLE001
+                    if self._submit_clicked:
+                        return self._lost_after_submit(exc)
                     msg = f"{type(exc).__name__}: {exc}"
                     # The Chrome window was closed mid-apply (user closed it, or it
                     # crashed/navigated away) — recoverable: relaunch and retry once.
@@ -155,6 +187,93 @@ class GreenhouseApplier:
                     except Exception:  # noqa: BLE001 — already gone
                         pass
         return "error", "browser/page closed during apply — will retry"
+
+    @staticmethod
+    def _lost_after_submit(exc: Exception) -> tuple[str, str]:
+        return "submitted_unconfirmed", (
+            f"submit was clicked, then the page was lost ({type(exc).__name__}) — "
+            "likely submitted, not retried to avoid a duplicate")
+
+    def _click_submit(self, page: Page, btn, timeout: int = 10000) -> bool:
+        """The ONLY way to click a form's Submit. Records the click before making
+        it, so a crash mid-click still counts as "may have been submitted".
+        Returns False only when the click certainly never happened."""
+        # On disk first, so even a killed process can't lead to a second
+        # application. If it can't be written, don't click.
+        if self._job is not None:
+            tracker = Tracker(self.cfg.root / "applied.sqlite3")
+            try:
+                tracker.mark_clicked(self._job)
+            finally:
+                tracker.close()
+        self._submit_clicked = True
+        try:
+            btn.click(timeout=timeout)
+            return True
+        except PWTimeout as exc:
+            # Timed out waiting for the button (covered / disabled), unless the
+            # log says the click itself had already been dispatched.
+            log = str(exc)
+            if log.rfind("performing click action") > log.rfind("intercepts pointer events"):
+                return True
+            self._submit_clicked = False
+            return False
+
+    # Wording that only appears once an ATS has refused the form.
+    _INVALID_PHRASES = ("missing entry for required field", "your form needs corrections",
+                        "please correct the errors", "please fix the errors")
+
+    def _error_marks(self, page: Page) -> int:
+        """How many fields are marked invalid. Compared before/after Submit, since
+        some forms render a mark or two from the start."""
+        try:
+            return page.locator("[aria-invalid='true']:visible").count()
+        except Exception:  # noqa: BLE001
+            return 0
+
+    def _browser_blocks_submit(self, btn) -> bool:
+        """True if the browser itself will refuse to send this form because a
+        required field is empty (native validation)."""
+        try:
+            return bool(btn.evaluate(
+                "b => !!b.form && b.type === 'submit' && !b.form.noValidate "
+                "&& !b.formNoValidate && !!b.form.querySelector(':invalid')"))
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _submit_and_wait(self, page: Page, btn, confirmed) -> str:
+        """Click Submit and wait ~15s for `confirmed()` (Lever / Ashby).
+        "submitted"   — confirmation seen
+        "rejected"    — certainly NOT sent (no click, or the form showed errors)
+        "unconfirmed" — clicked with no answer either way: treat as sent"""
+        blocked, marks = self._browser_blocks_submit(btn), self._error_marks(page)
+        if not self._click_submit(page, btn):
+            return "rejected"
+        for _ in range(20):
+            page.wait_for_timeout(750)
+            if confirmed():
+                return "submitted"
+        try:
+            body = _norm(page.locator("body").inner_text())
+        except Exception:  # noqa: BLE001
+            return "unconfirmed"
+        if (blocked or any(p in body for p in self._INVALID_PHRASES)
+                or self._error_marks(page) > marks):
+            self._submit_clicked = False
+            return "rejected"
+        return "unconfirmed"
+
+    def _hold_if_guessed(self, page: Page, shot: Path, job: Job,
+                         detail: str) -> tuple[str, str] | None:
+        """Call right before EVERY Submit click. The last-second refills can add a
+        guess after the first check, and a guess must never be auto-submitted."""
+        if not self._uncertain:
+            return None
+        page.screenshot(path=str(shot), full_page=True)
+        self._flag_if_uncertain(shot, job)
+        self._pause_for_guess_review(page)
+        return "dry_run", detail + (f" ({len(self._uncertain)} guessed answer(s) "
+                                    "— held for review, not auto-submitted)")
 
     def _launch_browser(self, pw):
         """Prefer the user's real Google Chrome; fall back to bundled Chromium."""
@@ -263,6 +382,9 @@ class GreenhouseApplier:
         self._fill_choice_groups(page, job)        # radio yes/no
         self._check_required_consents(page)        # privacy/consent boxes
 
+        held = self._hold_if_guessed(page, shot, job, detail)
+        if held:
+            return held
         self._tick("submitting…")
         status, note = self._submit(page, job)
         if status == "submitted":
@@ -276,6 +398,9 @@ class GreenhouseApplier:
             if n:
                 self._check_required_consents(page)
                 page.wait_for_timeout(500)
+                held = self._hold_if_guessed(page, shot, job, detail)
+                if held:
+                    return held
                 status, note = self._submit(page, job)
                 if status == "submitted":
                     return "submitted", detail + f" (re-filled {n} empty field(s)){note}"
@@ -835,14 +960,13 @@ class GreenhouseApplier:
             want = self._resolve(label, "boolean", [o for _, o in options if o], job)
             if not want:
                 continue
-            for r, txt in options:
-                if _norm(txt) == _norm(want) or _norm(want) in _norm(txt):
-                    try:
-                        r.check()
-                        filled += 1
-                    except Exception:  # noqa: BLE001
-                        pass
-                    break
+            chosen = pick_option(want, [txt for _, txt in options])
+            if chosen is not None:
+                try:
+                    options[chosen][0].check()
+                    filled += 1
+                except Exception:  # noqa: BLE001
+                    pass
         return filled
 
     def _fill_checkbox_groups(self, page: Page, job: Job) -> int:
@@ -1636,11 +1760,16 @@ class GreenhouseApplier:
         everywhere) so LeverApplier/AshbyApplier keep working unchanged; they
         subclass GreenhouseApplier purely to reuse this answer-resolution chain."""
         company = job.company_name or job.company
-        return self._qa.raw_answer(label, ftype, options, company, job.title)
+        return self._qa.raw_answer(label, ftype, options, company, self._role(job))
+
+    @staticmethod
+    def _role(job: Job) -> str:
+        """The job title for use in answer text, "" when we only have a placeholder."""
+        return job.title if has_title(job.title) else ""
 
     def _resolve(self, label: str, ftype: str, options, job: Job) -> str:
         company = job.company_name or job.company
-        return self._qa.resolve(label, ftype, options, company, job.title)
+        return self._qa.resolve(label, ftype, options, company, self._role(job))
 
     def _standard_value(self, label: str) -> str | None:
         return self._qa.standard_value(label)
@@ -1734,9 +1863,7 @@ class GreenhouseApplier:
                 return "submitted", ""
             return "error", " (no submit button found)"
         clicked_at = datetime.now(timezone.utc)
-        try:
-            btn.click(timeout=10000)
-        except Exception:  # noqa: BLE001
+        if not self._click_submit(page, btn):
             if self._confirmed_now(page):
                 return "submitted", ""
             return "error", " (submit click failed)"

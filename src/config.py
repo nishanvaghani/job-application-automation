@@ -25,7 +25,15 @@ class Config:
 
     # --- convenience accessors ------------------------------------------------
     @property
+    def never_submit(self) -> bool:
+        """Hard off switch (the demo workspace sets it). Beats AUTO_SUBMIT, the
+        dashboard's submit choice and auto_submit."""
+        return bool(self.settings.get("never_submit", False))
+
+    @property
     def auto_submit(self) -> bool:
+        if self.never_submit:
+            return False
         env = os.environ.get("AUTO_SUBMIT")  # override settings.yaml for a controlled run
         if env is not None:
             return env.strip().lower() in ("1", "true", "yes")

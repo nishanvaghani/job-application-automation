@@ -4,8 +4,9 @@ data/*.docx
 logs/
 applied.sqlite3
 answers.sqlite3
-applications.xlsx
-screenshots/
+applications.xlsx*
+*.tmp
+/screenshots/
 __pycache__/
 *.pyc
 .venv/
@@ -32,3 +33,6 @@ backups/
 .DS_Store
 .env.*
 !.env.example
+
+# demo workspace built by scripts/demo_sandbox.py
+demo_sandbox/

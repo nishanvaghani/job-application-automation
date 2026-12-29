@@ -56,11 +56,18 @@ class LeverApplier(GreenhouseApplier):
         if not self._auto_submit():
             return "dry_run", detail + " (auto_submit off)"
         self._tick("submitting…")
-        if self._submit_lever(page):
+        result = self._submit_lever(page)
+        if result == "submitted":
             return "submitted", detail
         fail = self.shots / f"{job.company}_{job.job_id}_submit_failed.png"
         page.screenshot(path=str(fail), full_page=True)
-        return "error", detail + f" (submit not confirmed; see {fail.name})"
+        if self._interactive_captcha(page):
+            return "captcha_blocked", detail + " (captcha challenge triggered on submit)"
+        if result == "unconfirmed":
+            return "submitted_unconfirmed", detail + (
+                " (submit clicked; no confirmation seen — likely submitted, not retried "
+                f"to avoid a duplicate; see {fail.name})")
+        return "error", detail + f" (form not accepted; see {fail.name})"
 
     # ------------------------------------------------------------------ fields
     def _fill_lever(self, page: Page, job: Job) -> tuple[int, int]:
@@ -162,24 +169,21 @@ class LeverApplier(GreenhouseApplier):
             return False
 
     # ------------------------------------------------------------------ submit
-    def _submit_lever(self, page: Page) -> bool:
+    def _submit_lever(self, page: Page) -> str:
+        """submitted | rejected | unconfirmed — see _submit_and_wait."""
         btn = page.locator(
             "button:has-text('Submit application'), button:has-text('Submit Application'), "
             "button[type='submit'], input[type='submit']").first
         if not btn.count():
-            return False
-        try:
-            btn.click(timeout=10000)
-        except Exception:  # noqa: BLE001
-            return False
-        for _ in range(20):
-            page.wait_for_timeout(750)
-            if "thanks" in (page.url or "").lower() or "/applied" in (page.url or ""):
+            return "rejected"
+
+        def confirmed() -> bool:
+            url = (page.url or "").lower()
+            if "thanks" in url or "/applied" in url:
                 return True
             try:
                 body = _norm(page.locator("body").inner_text())
             except Exception:  # noqa: BLE001
-                continue
-            if any(s in body for s in self.CONFIRM):
-                return True
-        return False
+                return False
+            return any(s in body for s in self.CONFIRM)
+        return self._submit_and_wait(page, btn, confirmed)

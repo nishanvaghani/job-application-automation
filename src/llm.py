@@ -42,6 +42,9 @@ class QuestionContext:
     options: list[str] | None  # for select/multiselect/boolean; else None
     company: str
     job_title: str
+    # False for company-specific essays ("why us?"): never read from or saved to
+    # the answer cache, or one employer's essay is sent to the next.
+    cacheable: bool = True
 
 
 SYSTEM_PROMPT = """You are filling out a job application on behalf of the candidate \
@@ -62,6 +65,7 @@ SOFTWARE_TITLES = (
     "software engineer", "software developer", "software analyst", "full-stack",
     "full stack", "backend engineer", "backend developer", "back-end", "back end",
     "web developer", "application developer", "java developer", "java engineer",
+    "python developer", "python engineer",
     "systems engineer", "platform engineer", "distributed systems", "cloud engineer",
     "devops engineer", "site reliability engineer", "sre",
 )
@@ -227,7 +231,7 @@ class LLM:
         #    ALL field types: a dropdown answered once is answered everywhere —
         #    the cached text re-snaps to each form's own option wording.
         self.last_source = "fallback"  # callers use this to flag guessed answers
-        if self.cache:
+        if self.cache and q.cacheable:
             hit = self.cache.lookup(q.question, q.field_type, q.company)
             if hit:
                 self.last_source = "cache"
@@ -247,7 +251,7 @@ class LLM:
         #    answer is a guess and must never be cached as if it were real.
         if raw:
             self.last_source = "model"
-            if out and self.cache:
+            if out and self.cache and q.cacheable:
                 self.cache.save(q.question, out, q.field_type, q.company)
             return out
 

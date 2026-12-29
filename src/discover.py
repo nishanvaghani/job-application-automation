@@ -350,6 +350,36 @@ def discover(boards: list[str], discovery_cfg: dict,
 LEVER_API = "https://api.lever.co/v0/postings/{token}"
 
 
+def _lever_job(token: str, p: dict) -> Job:
+    cats = p.get("categories") or {}
+    created = p.get("createdAt")
+    posted = (datetime.fromtimestamp(created / 1000, tz=timezone.utc)
+              if isinstance(created, (int, float)) else None)
+    return Job(
+        company=token, job_id=str(p.get("id")), title=(p.get("text") or "").strip(),
+        location=(cats.get("location") or "").strip(),
+        url=p.get("hostedUrl", ""),
+        description=p.get("descriptionPlain") or p.get("descriptionBodyPlain") or "",
+        company_name=token.replace("-", " ").title(), posted_at=posted,
+        apply_url=p.get("applyUrl") or (p.get("hostedUrl", "") + "/apply"),
+        ats="lever",
+    )
+
+
+def fetch_posting(ats: str, token: str, job_id: str) -> Job | None:
+    """One Lever/Ashby posting by id (its real title), or None if it can't be read."""
+    try:
+        with httpx.Client() as client:
+            if ats == "ashby":          # no per-posting endpoint: look it up on the board
+                return next((j for j in fetch_ashby_board(client, token) if j.job_id == job_id), None)
+            resp = client.get(f"{LEVER_API.format(token=token)}/{job_id}",
+                              params={"mode": "json"}, timeout=FETCH_TIMEOUT)
+            resp.raise_for_status()
+            return _lever_job(token, resp.json())
+    except Exception:  # noqa: BLE001 — gone or offline: the caller has a fallback
+        return None
+
+
 def fetch_lever_board(client: httpx.Client, token: str) -> list[Job]:
     try:
         resp = client.get(LEVER_API.format(token=token), params={"mode": "json"}, timeout=FETCH_TIMEOUT)
@@ -357,22 +387,7 @@ def fetch_lever_board(client: httpx.Client, token: str) -> list[Job]:
         data = resp.json()
     except Exception:  # noqa: BLE001 — dead/unreachable board, skip silently
         return []
-    jobs = []
-    for p in data if isinstance(data, list) else []:
-        cats = p.get("categories") or {}
-        created = p.get("createdAt")
-        posted = (datetime.fromtimestamp(created / 1000, tz=timezone.utc)
-                  if isinstance(created, (int, float)) else None)
-        jobs.append(Job(
-            company=token, job_id=str(p.get("id")), title=(p.get("text") or "").strip(),
-            location=(cats.get("location") or "").strip(),
-            url=p.get("hostedUrl", ""),
-            description=p.get("descriptionPlain") or p.get("descriptionBodyPlain") or "",
-            company_name=token.replace("-", " ").title(), posted_at=posted,
-            apply_url=p.get("applyUrl") or (p.get("hostedUrl", "") + "/apply"),
-            ats="lever",
-        ))
-    return jobs
+    return [_lever_job(token, p) for p in (data if isinstance(data, list) else [])]
 
 
 # ===================================================================== Ashby

@@ -35,9 +35,9 @@ import secrets
 import sqlite3
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 import time
 from datetime import datetime, timedelta, timezone
-from difflib import SequenceMatcher
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -46,11 +46,13 @@ from .learned import LearnedAnswers
 from .answer_bank import AnswerBank
 from .documents import DocumentRegistry
 from .match import score_match
+from .profile_edit import custom_id, update_answer
 from .pending import PendingQuestions, _normkey
 from .question_answerer import QuestionAnswerer
+from .question_match import same_question, similarity
 from .reality_check import RealityChecker
 from .records import RecordStore
-from .tracker import Tracker, role_key, REACHED_ATS
+from .tracker import Tracker, role_key, REACHED_ATS, has_title
 from .uncertain import ReviewQueue, SkippedQuestions
 
 WINDOWS = [
@@ -163,9 +165,67 @@ def _ts_ago(ts: str) -> str:
     return f"{s/86400:.1f}d ago"
 
 
+_BOARD_HOSTS = ("greenhouse.io", "lever.co", "ashbyhq.com")
+MAX_BODY = 5_000_000        # bytes; the largest real request (an extension batch) is far smaller
+
+
+def _is_board_url(url: str) -> bool:
+    try:
+        u = urlparse(url)
+        host = u.hostname or ""
+    except ValueError:
+        return False
+    return u.scheme == "https" and any(host == h or host.endswith("." + h) for h in _BOARD_HOSTS)
+
+
+def _web_url(url: str) -> str:
+    """`url` if it's an ordinary web link, else "" (never javascript: or data:)."""
+    return url if re.match(r"https?://", url or "", re.IGNORECASE) else ""
+
+
+class BadRequest(ValueError):
+    """The request body isn't what this route takes."""
+
+
+def _checked(data: dict, **types) -> None:
+    for name, kind in types.items():
+        if data.get(name) is not None and not isinstance(data[name], kind):
+            raise BadRequest(f"{name} has the wrong type")
+
+
 def _submit_flag(mode: str):
     """UI submit-mode string -> applier override (None = use settings.yaml)."""
     return {"dry": False, "submit": True}.get(mode, None)
+
+
+REQUEST_TIMEOUT = 15     # seconds a client may stall mid-request before it is dropped
+
+
+def _refuse_request(method: str, path: str, headers, port: int) -> str | None:
+    """Why a request must be refused, or None if it's fine.
+
+    The server only listens on 127.0.0.1, but any website open in the user's own
+    browser can still send requests here, and one of those could queue real
+    applications or rewrite saved answers. So: the Host must be ours (stops DNS
+    rebinding, which would also let a site READ the page), and a write must not
+    come from another origin, nor may an /api/ read (one can start a rescan).
+    Browsers say where such a request comes from; tools like curl send no Origin
+    and are allowed. The extension's routes
+    are exempt from the origin rule because they carry their own token."""
+    ours = {f"127.0.0.1:{port}", f"localhost:{port}"}
+    if (headers.get("Host") or "").lower() not in ours:
+        return "unexpected Host"
+    if path.startswith("/api/ext/") or (method != "POST" and not path.startswith("/api/")):
+        return None
+    origin = headers.get("Origin")
+    if origin is not None and origin.lower() not in {f"http://{h}" for h in ours}:
+        return "request from another site"
+    if headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):
+        return "request from another site"
+    ctype = (headers.get("Content-Type") or "").split(";")[0].strip().lower()
+    if method == "POST" and (headers.get("Content-Length") or "0") != "0" and ctype != "application/json":
+        return "expected application/json"
+    return None
 
 
 # ----------------------------------------------------------------- apply engine
@@ -187,6 +247,7 @@ class Engine:
         self._lock = threading.Lock()
         self.status: dict[str, dict] = {}
         self.submit_mode: dict[str, str] = {}   # job_key -> "dry"|"submit"|"default"
+        self._manual: set[str] = set()          # job_keys you retried by hand
         self.q: "queue.Queue" = queue.Queue()
         self.learned = LearnedAnswers(cfg.root / "config" / "learned_answers.json")
         self.answer_bank = AnswerBank(cfg.root / "config" / "answer_bank.yaml")
@@ -237,12 +298,6 @@ class Engine:
         self._db_lock = threading.Lock()      # serialize SQLite writes (shared conn)
         self._xlsx_lock = threading.Lock()    # openpyxl load→append→save isn't safe to race
         self._ask_lock = threading.Lock()     # only one unknown-question prompt at a time
-        # Roles (company+title) being applied to RIGHT NOW. The DB role-dedup can't
-        # see an apply that's in flight but not yet recorded, so two workers could
-        # otherwise double-apply to two postings of the same role. Reserve here
-        # before applying, release after recording — closes that window.
-        self._inflight_roles: set[str] = set()
-        self._roles_lock = threading.Lock()
         # One tracker connection shared by every worker (check_same_thread=False),
         # used only under _db_lock. WAL keeps the dashboard's read queries unblocked.
         self._tracker = Tracker(self.db, retry_dry_run=cfg.auto_submit, same_thread=False)
@@ -499,7 +554,7 @@ class Engine:
         # re-submitted. verify_* mean the form was already sent (the code gate showed).
         DONE = ("submitted", "submitted_unconfirmed", "verify_timeout", "verify_needed")
         SKIP = ("skipped_no_form", "skipped_unavailable", "skipped_irrelevant",
-                "skipped_captcha", "skipped_duplicate", "skipped_cooldown")
+                "skipped_captcha", "skipped_duplicate")   # not cooldown: applied_roles hides it while it lasts
         for j in cache:
             st = self.status.get(j.key, {}).get("state")   # this session's queue state
             prev = prev_status.get(j.key)
@@ -575,7 +630,7 @@ class Engine:
             pass
         return out
 
-    def _applied_roles(self) -> set:
+    def _applied_roles(self, statuses=REACHED_ATS, except_key: str = "") -> set:
         """company+title (role_key) applied within the dedup window (dedup_window_days,
         default 15) — so the same company+position isn't re-applied under a NEW job_id.
         After the window the role can be applied again. 0 = forever."""
@@ -587,12 +642,12 @@ class Engine:
         try:
             con = sqlite3.connect(str(self.db))
             if days > 0:
-                cur = con.execute("SELECT company, title, status FROM applications "
+                cur = con.execute("SELECT company, title, status, job_key FROM applications "
                                   "WHERE ts >= datetime('now', ?)", (f"-{days} days",))
             else:
-                cur = con.execute("SELECT company, title, status FROM applications")
-            for comp, title, st in cur:
-                if st in REACHED_ATS:
+                cur = con.execute("SELECT company, title, status, job_key FROM applications")
+            for comp, title, st, key in cur:
+                if st in statuses and has_title(title) and key != except_key:
                     out.add(role_key(comp or "", title or ""))
             con.close()
         except sqlite3.OperationalError:
@@ -610,10 +665,11 @@ class Engine:
                 if self.status.get(k, {}).get("state") in ("queued", "applying"):
                     continue
                 self.submit_mode[k] = submit_mode
+                self._manual.discard(k)
                 self.status[k] = {"state": "queued", "detail": f"waiting… ({submit_mode})",
                                   "company": job.company_name or job.company,
                                   "title": job.title, "ats": job.ats, "url": job.url,
-                                  "submit_mode": submit_mode, "ts": time.time()}
+                                  "submit_mode": submit_mode, "manual": False, "ts": time.time()}
                 self.q.put(job)
                 n += 1
         return n
@@ -631,31 +687,78 @@ class Engine:
             pass
         return out
 
-    def enqueue_urls(self, urls: list[str], submit_mode: str = "default", source: str = "boards") -> int:
+    def _job_link(self, url) -> str | None:
+        """The link to apply through, or None if this isn't a job we can know. A
+        company's own page (careers.acme.com/…?gh_jid=1) is accepted only when it's
+        a job already recorded or scanned, as that job's Greenhouse form, so it is
+        recognised as the same job."""
+        if not isinstance(url, str) or not url:
+            return None
+        if _is_board_url(url):
+            return url
+        key = next((k for k, j in list(self._cache_by_key.items()) if j.url == url), None)
+        if key is None:
+            try:
+                con = sqlite3.connect(str(self.db))
+                try:
+                    row = con.execute("SELECT job_key FROM applications WHERE url = ?", (url,)).fetchone()
+                finally:
+                    con.close()
+            except sqlite3.OperationalError:
+                row = None
+            key = row[0] if row else None
+        token, _, job_id = (key or "").partition(":")
+        if not job_id or ":" in job_id:         # unknown, or not a Greenhouse key
+            return None
+        return f"https://job-boards.greenhouse.io/{token}/jobs/{job_id}"
+
+    def _prev_names(self) -> dict:
+        """job_key -> (title, company name) as last recorded."""
+        try:
+            con = sqlite3.connect(str(self.db))
+            try:
+                return {k: (t or "", c or "") for k, t, c in con.execute(
+                    "SELECT job_key, title, company_name FROM applications")}
+            finally:
+                con.close()
+        except sqlite3.OperationalError:
+            return {}
+
+    def enqueue_urls(self, urls: list[str], submit_mode: str = "default", source: str = "boards",
+                     manual: bool = False) -> int:
         """Re-apply past applications by URL (the Retry button in History). Rebuilds
         the Job from its URL since it's usually not in the current scan cache. The
-        worker re-applies anything that wasn't truly submitted."""
-        from .main import single_job_from_url
+        worker re-applies anything that wasn't truly submitted.
+
+        manual: you asked for this job yourself, so "Submitted?" and code-timeout
+        jobs are retried too; only a confirmed submission still blocks it."""
+        from .main import job_key_from_url, single_job_from_url
         n = 0
-        prev_sources = self._prev_sources()
+        prev_sources, names = self._prev_sources(), self._prev_names()
+
+        def build(url):
+            try:
+                return single_job_from_url(url, *names.get(job_key_from_url(url), ("", "")))
+            except Exception:  # noqa: BLE001
+                return None
+        # Outside the lock: an unknown title is looked up over the network.
+        urls = [u for u in map(self._job_link, urls) if u]
+        with ThreadPoolExecutor(8) as pool:
+            jobs = [j for j in pool.map(build, urls) if j]
         with self._lock:
-            for url in urls:
-                if not url:
-                    continue
-                try:
-                    job = single_job_from_url(url)
-                except Exception:  # noqa: BLE001
-                    continue
+            for job in jobs:
                 k = job.key
                 if self.status.get(k, {}).get("state") in ("queued", "applying"):
                     continue
                 job.source = prev_sources.get(k, source)
                 self._cache_by_key[k] = job
                 self.submit_mode[k] = submit_mode
+                (self._manual.add if manual else self._manual.discard)(k)
                 self.status[k] = {"state": "queued", "detail": f"retry queued… ({submit_mode})",
                                   "company": job.company_name or job.company,
                                   "title": job.title, "ats": getattr(job, "ats", ""),
-                                  "url": job.url, "submit_mode": submit_mode, "ts": time.time()}
+                                  "url": job.url, "submit_mode": submit_mode,
+                                  "manual": manual, "ts": time.time()}
                 self.q.put(job)
                 n += 1
         return n
@@ -666,6 +769,7 @@ class Engine:
                             "title": job.title, "ats": getattr(job, "ats", ""),
                             "url": getattr(job, "url", ""),
                             "submit_mode": self.submit_mode.get(key, "default"),
+                            "manual": key in self._manual,
                             "ts": time.time()}
 
     def _record(self, job, status: str, detail: str) -> None:
@@ -682,20 +786,31 @@ class Engine:
         from .apply import applier_for
         while True:
             job = self.q.get()
-            reserved_role = None
+            claimed = False
             try:
+                # Claim first, check second: a job another worker or a command-line
+                # run finishes in between is then seen by the checks below.
+                with self._db_lock:
+                    claimed = self._tracker.claim(job)
+                if not claimed:
+                    self._set(job.key, "skipped_duplicate",
+                              "being applied to in another window — skipped", job)
+                    continue
                 mode = self.submit_mode.get(job.key, "default")
                 override = _submit_flag(mode)
                 # Never (re)apply to something already applied — by THIS posting (any
                 # status that reached the ATS) or by the SAME company+position under a
-                # different job_id. Skip without even opening it.
+                # different job_id. Skip without even opening it. A retry you
+                # clicked yourself is stopped only by a CONFIRMED submission.
+                blocking = CONFIRMED_SUCCESS if job.key in self._manual else REACHED_ATS
                 prev = self._prev_statuses().get(job.key)
-                if prev in REACHED_ATS:
+                if prev in blocking:
                     self._set(job.key, "skipped_duplicate",
                               f"already applied to this posting ({prev}) — skipped", job)
                     continue
-                rk = role_key(job.company, job.title)
-                if rk in self._applied_roles():
+                # Without a real title there is no role to compare: use the posting.
+                rk = role_key(job.company, job.title) if has_title(job.title) else job.key
+                if rk in self._applied_roles(blocking, except_key=job.key):
                     # Same company+role under a NEW job_id, but still inside the dedup
                     # window — a "cooldown", not a hard duplicate: it becomes applyable
                     # again once the window (dedup_window_days) elapses.
@@ -705,19 +820,6 @@ class Engine:
                         self._tracker.record(job, "skipped_cooldown",
                                              "cooldown: role applied within the dedup window")
                     continue
-                # Reserve the role before opening Chrome. Combined with the DB check
-                # above (and releasing only AFTER we record), this guarantees two
-                # parallel workers can't both apply to the same company+title.
-                with self._roles_lock:
-                    if rk in self._inflight_roles:
-                        self._set(job.key, "skipped_duplicate",
-                                  "same company + position applying in another tab — skipped", job)
-                        with self._db_lock:
-                            self._tracker.record(job, "skipped_duplicate",
-                                                 "duplicate role (concurrent apply)")
-                        continue
-                    self._inflight_roles.add(rk)
-                    reserved_role = rk
                 self._set(job.key, "applying", f"opening Chrome… ({mode})", job)
                 try:
                     status, detail = applier_for(
@@ -727,16 +829,24 @@ class Engine:
                     ).apply(job)
                 except Exception as exc:  # noqa: BLE001
                     status, detail = "error", f"{type(exc).__name__}: {exc}"
-                self._record(job, status, detail)   # DB write happens before we release rk
+                self._record(job, status, detail)   # before the claim is released
                 self._set(job.key, status, detail, job)
+            except Exception as exc:  # noqa: BLE001 — e.g. database locked: this job fails, not the worker
+                self._set(job.key, "error", f"{type(exc).__name__}: {exc}", job)
             finally:
-                if reserved_role is not None:
-                    with self._roles_lock:
-                        self._inflight_roles.discard(reserved_role)
+                if claimed:             # only after the result is recorded
+                    with self._db_lock:
+                        self._tracker.release(job)
                 self.q.task_done()
 
+    def waiting(self) -> list[dict]:
+        """EVERY queued/applying job (queue_view shows only the latest 50), so a
+        restart can put all of them back."""
+        return [{"key": k, **v} for k, v in list(self.status.items())
+                if v.get("state") in ("queued", "applying")]
+
     def queue_view(self) -> list[dict]:
-        items = [{"key": k, **v} for k, v in self.status.items()]
+        items = [{"key": k, **v} for k, v in list(self.status.items())]
         items.sort(key=lambda d: d.get("ts", 0), reverse=True)
         return items[:50]
 
@@ -884,7 +994,7 @@ def _history_rows_html(rows: list[dict], show_location: bool = False) -> str:
     out = ""
     for r in rows:
         lbl, cls = STATUS_META.get(r["status"], (r["status"], "info"))
-        url = r["url"] or ""
+        url = _web_url(r["url"] or "")
         ats = _ats_of(url)
         # stopPropagation so clicking the link/retry button doesn't also open the drawer.
         link = (f'<a class="chip" href="{html.escape(url)}" target="_blank" '
@@ -931,6 +1041,13 @@ def _history_rows_html(rows: list[dict], show_location: bool = False) -> str:
     return out or "<tr><td colspan=9 class=emptycell>No applications yet.</td></tr>"
 
 
+def _is_file(p: Path) -> bool:
+    try:
+        return p.is_file()
+    except OSError:             # e.g. a name too long for the disk
+        return False
+
+
 def _sync_clear_review(engine, question: str, threshold: float = 0.9) -> None:
     """Clear every Needs Review guess that matches `question` — Blockers and
     Needs Review are two different views onto the same underlying problem (an
@@ -947,7 +1064,8 @@ def _sync_clear_review(engine, question: str, threshold: float = 0.9) -> None:
     for it in engine.review_q.list():
         for g in it.get("guesses", []):
             gkey = _normkey(g.get("question", ""))
-            if gkey and (gkey == key or SequenceMatcher(None, key, gkey).ratio() >= threshold):
+            if gkey and (gkey == key or (similarity(key, gkey, threshold) and same_question(
+                    key, gkey, question, g.get("question", "")))):
                 to_resolve.append((it["id"], g["question"]))
     for item_id, gq in to_resolve:
         engine.review_q.resolve_guess(item_id, gq)
@@ -963,7 +1081,18 @@ def serve(cfg, llm, port: int = 8000) -> None:
     ext_token = _get_or_create_ext_token(cfg)
 
     class Handler(http.server.BaseHTTPRequestHandler):
+        timeout = REQUEST_TIMEOUT           # else a stalled client holds its thread forever
+        _answered = False
+
+        def end_headers(self):              # every reply, errors included
+            # Else another website could show this page invisibly inside its own and
+            # trick a click onto Apply.
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+            super().end_headers()
+
         def _send(self, body: bytes, ctype="text/html; charset=utf-8", code=200):
+            self._answered = True
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
@@ -982,12 +1111,35 @@ def serve(cfg, llm, port: int = 8000) -> None:
         def _json(self, obj, code=200):
             self._send(json.dumps(obj).encode(), "application/json", code)
 
+        def _refused(self) -> bool:
+            why = _refuse_request(self.command, self.path, self.headers,
+                                  self.server.server_address[1])
+            if why:
+                self.close_connection = True   # the body was never read
+                self._json({"error": why}, 403)
+            return bool(why)
+
+        def _guarded(self, handle, *args) -> None:
+            """A failure (say, a full disk during a save) is reported, not a dropped connection."""
+            try:
+                handle(*args)
+            except (ConnectionError, TimeoutError):
+                raise
+            except Exception as exc:  # noqa: BLE001
+                print(f"  ! {self.command} {self.path[:80]}: {type(exc).__name__}: {exc}")
+                if not self._answered:
+                    self._json({"ok": False, "error": f"{type(exc).__name__}: {exc}"}, 500)
+
         def do_GET(self):  # noqa: N802
+            if not self._refused():
+                self._guarded(self._get)
+
+        def _get(self) -> None:
             if self.path.startswith("/api/shot-note"):
                 qs = parse_qs(urlparse(self.path).query)
                 fname = Path(qs.get("f", [""])[0]).name
                 txt = (cfg.root / "screenshots" / "uncertain" / fname).with_suffix(".txt")
-                self._json({"note": txt.read_text(encoding="utf-8") if txt.is_file() else ""})
+                self._json({"note": txt.read_text(encoding="utf-8") if _is_file(txt) else ""})
                 return
             if self.path.startswith("/api/shot"):
                 qs = parse_qs(urlparse(self.path).query)
@@ -997,7 +1149,7 @@ def serve(cfg, llm, port: int = 8000) -> None:
                     return
                 for base in (cfg.root / "screenshots", cfg.root / "screenshots" / "uncertain"):
                     p = base / fname
-                    if p.is_file():
+                    if _is_file(p):
                         self._send(p.read_bytes(), "image/png")
                         return
                 self.send_error(404)
@@ -1015,6 +1167,9 @@ def serve(cfg, llm, port: int = 8000) -> None:
                         minscore=float(qs.get("minscore", ["0"])[0] or 0)))
                 except Exception as exc:  # noqa: BLE001
                     self._json({"error": str(exc)}, 500)
+                return
+            if self.path == "/api/queue":
+                self._json({"items": engine.waiting()})
                 return
             if self.path.startswith("/api/status"):
                 rows = _history(db)
@@ -1115,11 +1270,39 @@ def serve(cfg, llm, port: int = 8000) -> None:
             self.send_error(404)
 
         def do_POST(self):  # noqa: N802
-            n = int(self.headers.get("Content-Length", 0))
+            if self._refused():
+                return
             try:
-                data = json.loads(self.rfile.read(n) or b"{}") if n else {}
-            except Exception:  # noqa: BLE001
-                data = {}
+                n = max(0, int(self.headers.get("Content-Length") or 0))
+            except ValueError:
+                self._json({"error": "bad Content-Length"}, 400)
+                return
+            if n > MAX_BODY:
+                self.close_connection = True
+                self._json({"error": "request too large"}, 413)
+                return
+            try:
+                data = json.loads(self.rfile.read(n)) if n else {}
+                # Half an emoji ("\\ud83d") is valid JSON but can't be saved: make it "?".
+                data = json.loads(json.dumps(data, ensure_ascii=False).encode("utf-8", "replace"))
+                if not isinstance(data, dict):
+                    raise BadRequest("the body must be a JSON object")
+                _checked(data, keys=list, urls=list, fields=(dict, list), options=list,
+                         **dict.fromkeys(("match", "question", "answer", "action", "kind", "id", "key",
+                                          "submit", "filename", "query", "company", "job_title"), str))
+                if not all(isinstance(k, str) for k in data.get("keys") or []):
+                    raise BadRequest("keys must be text")
+                if self.path in ("/api/records", "/api/documents"):
+                    _checked(data, fields=dict)
+            except RecursionError:
+                self._json({"error": "the body is nested too deeply"}, 400)
+                return
+            except ValueError as exc:       # BadRequest, bad JSON and bad UTF-8 are all ValueErrors
+                self._json({"error": str(exc)}, 400)
+                return
+            self._guarded(self._post, data)
+
+        def _post(self, data: dict) -> None:
             if self.path == "/api/apply":
                 try:
                     queued = engine.enqueue(data.get("keys", []), data.get("submit", "default"))
@@ -1138,7 +1321,9 @@ def serve(cfg, llm, port: int = 8000) -> None:
                 return
             if self.path == "/api/retry":
                 try:
-                    n = engine.enqueue_urls(data.get("urls", []), data.get("submit", "default"))
+                    # requeue = the restart script putting jobs back, not you clicking Retry.
+                    n = engine.enqueue_urls(data.get("urls", []), data.get("submit", "default"),
+                                            manual=bool(data.get("manual", not data.get("requeue"))))
                     self._json({"queued": n})
                 except Exception as exc:  # noqa: BLE001
                     self._json({"error": str(exc)}, 500)
@@ -1161,7 +1346,7 @@ def serve(cfg, llm, port: int = 8000) -> None:
                 act = data.get("action")
                 match = data.get("match", "")
                 if match.startswith("profile:"):
-                    store = None                       # profile answers are read-only here
+                    store = None                       # edited via /api/profile-answer
                 elif match.startswith("bank:"):
                     store = engine.answer_bank
                 else:
@@ -1176,6 +1361,15 @@ def serve(cfg, llm, port: int = 8000) -> None:
                     ok = False
                 self._json({"ok": ok, "count": len(engine.learned) + len(engine.answer_bank)})
                 return
+            if self.path == "/api/profile-answer":
+                try:
+                    update_answer(cfg.root / "config" / "profile.yaml", cfg.profile,
+                                  str(data.get("match") or ""), str(data.get("answer") or ""))
+                    engine.profile_qa = _profile_answers(cfg.profile)
+                    self._json({"ok": True})
+                except (ValueError, OSError) as exc:
+                    self._json({"ok": False, "error": str(exc)}, 400)
+                return
             if self.path == "/api/blockers":
                 match, act = data.get("match", ""), data.get("action")
                 item = next((it for it in engine.pending_q.list() if it.get("match") == match), None)
@@ -1185,14 +1379,13 @@ def serve(cfg, llm, port: int = 8000) -> None:
                     if ans:
                         question = item.get("question", "")
                         company = (item.get("companies") or [""])[0]
-                        engine.learned.save(question, ans, company)
-                        engine.pending_q.remove(match)
-                        _sync_clear_review(engine, question)
-                        engine.log_saved_answer("blockers", question, ans, company)
-                        ok = True
+                        ok = engine.learned.save(question, ans, company)
+                        if ok:
+                            engine.pending_q.remove(match)
+                            _sync_clear_review(engine, question)
+                            engine.log_saved_answer("blockers", question, ans, company)
                 elif item and act == "skip":
-                    engine.pending_q.remove(match)
-                    ok = True
+                    ok = engine.pending_q.remove(match)
                 self._json({"ok": ok, "count": len(engine.pending_q)})
                 return
             if self.path == "/api/review":
@@ -1211,13 +1404,14 @@ def serve(cfg, llm, port: int = 8000) -> None:
                     if question and (act == "skip_question" or (data.get("answer") or "").strip()):
                         if act == "resolve_question":
                             ans = data.get("answer", "").strip()
-                            engine.learned.save(question, ans, "")
-                            engine.log_saved_answer("review", question, ans)
+                            ok = engine.learned.save(question, ans, "")
+                            if ok:
+                                engine.log_saved_answer("review", question, ans)
                         else:
-                            engine.skip_review.add(question)
-                        engine.pending_q.remove_for(question, "")
-                        _sync_clear_review(engine, question)
-                        ok = True
+                            ok = engine.skip_review.add(question)
+                        if ok:
+                            engine.pending_q.remove_for(question, "")
+                            _sync_clear_review(engine, question)
                     self._json({"ok": ok, "count": len(engine.review_q)})
                     return
                 # Per-application actions (retry / dismiss one held application).
@@ -1225,12 +1419,14 @@ def serve(cfg, llm, port: int = 8000) -> None:
                 item = next((it for it in engine.review_q.list() if it.get("id") == item_id), None)
                 ok = False
                 if item and act == "dismiss":
-                    engine.review_q.remove(item_id)
-                    ok = True
+                    ok = engine.review_q.remove(item_id)
                 elif item and act == "retry":
                     url = item.get("url", "")
-                    if url:
-                        engine.enqueue_urls([url], data.get("submit", "submit"))
+                    if engine._job_link(url) is None:
+                        self._json({"ok": False, "error": "This link isn't a job the bot knows.",
+                                    "count": len(engine.review_q)})
+                        return
+                    engine.enqueue_urls([url], data.get("submit", "submit"), manual=True)
                     engine.review_q.remove(item_id)
                     ok = True
                 self._json({"ok": ok, "count": len(engine.review_q)})
@@ -1246,7 +1442,8 @@ def serve(cfg, llm, port: int = 8000) -> None:
                     self._json({"ok": False}, 400)
                     return
                 if act == "add":
-                    self._json({"ok": True, "record": store.add(data.get("fields") or {})})
+                    rec = store.add(data.get("fields") or {})
+                    self._json({"ok": rec is not None, "record": rec})
                 elif act == "update":
                     self._json({"ok": store.update(data.get("id", ""), data.get("fields") or {})})
                 elif act == "delete":
@@ -1346,7 +1543,8 @@ def serve(cfg, llm, port: int = 8000) -> None:
 
 def _profile_answers(profile: dict) -> list[dict]:
     """Read-only Q&A from profile.yaml (common_answers + custom_answers) — the fixed
-    answers Nishan set (sponsorship, country, state, family, etc.) shown for reference."""
+    answers Nishan set (sponsorship, country, state, family, etc.). Read-only in the
+    Answer Brain table; the Visa Tracker card edits its own via /api/profile-answer."""
     out: list[dict] = []
     common = profile.get("common_answers") or {}
     if isinstance(common, dict):
@@ -1367,7 +1565,7 @@ def _profile_answers(profile: dict) -> list[dict]:
                 ans = " / ".join(str(a) for a in ans)
             ans = str(ans or "").strip()
             if q and ans:
-                out.append({"match": "profile:custom:" + q[:48], "source": "profile",
+                out.append({"match": custom_id(ms), "source": "profile",
                             "question": q, "answer": ans, "readonly": True})
     return out
 
@@ -2002,7 +2200,10 @@ select.in{cursor:pointer}
 const DEFAULT_SUBMIT=__DEFAULT_SUBMIT__;
 const BOARD_COUNTS={greenhouse:__GH__,lever:__LEVER__,ashby:__ASHBY__};
 let curH=null, curAts="", submitMode="default", deb=null, onlyDry=false;
-function esc(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+// Text for HTML or a quoted attribute. NOT for a string inside onclick="f('…')":
+// put the value in data-id and pass this.dataset.id.
+function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function webUrl(u){return /^https?:\/\//i.test(u||'');}
 // Plain character truncation, not CSS line-clamp — overflow anywhere inside a
 // table.tbl-fixed cell (even nested on a child div) blockifies the whole row in
 // Chromium and breaks the fixed column widths. See dashboard.py's _truncate().
@@ -2037,6 +2238,13 @@ function toggleSidebar(){
 })();
 
 /* ---------------- toasts ---------------- */
+// POST a change; false (after saying so) if the server did not save it.
+async function saveTo(path,body){
+  let d={};
+  try{d=await(await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();}catch(e){}
+  if(d.ok!==true)toast(d.error||'NOT saved. The file may be damaged: see the dashboard log.');
+  return d.ok===true;
+}
 function toast(msg){
   const c=document.getElementById('toasts');
   const t=document.createElement('div');t.className='toast';t.textContent=msg;
@@ -2116,7 +2324,7 @@ function openDrawer(tr){
   body+=drow('Attempts',esc(tr.dataset.att||'1'));
   body+=drow('Detail','<span style="white-space:pre-wrap;text-align:left">'+esc(tr.dataset.detail||'—')+'</span>');
   const url=tr.dataset.url;
-  if(url)body+=drow('Posting','<a href="'+esc(url)+'" target=_blank onclick="event.stopPropagation()">Open &#8599;</a>');
+  if(webUrl(url))body+=drow('Posting','<a href="'+esc(url)+'" target=_blank onclick="event.stopPropagation()">Open &#8599;</a>');
   const shotM=(tr.dataset.detail||'').match(/shot=(\S+\.png)/);
   const shot=shotM?shotM[1]:null;
   const noteId='drawernote-'+Math.random().toString(36).slice(2);
@@ -2151,8 +2359,9 @@ async function retryFromDrawer(btn){
   const real=(submitMode=='submit'||(submitMode=='default'&&DEFAULT_SUBMIT));
   if(!confirm('Re-apply to this job?'+(real?' This SUBMITS a real application.':' (dry-run — fills only)')))return;
   closeDrawer();
-  try{await fetch('/api/retry',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({urls:[url],submit:submitMode})});}catch(e){}
-  toast('Retry queued');
+  let n=0;
+  try{n=(await(await fetch('/api/retry',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({urls:[url],submit:submitMode})})).json()).queued;}catch(e){}
+  toast(n?'Retry queued':'Not queued: already in the queue, or not a job the bot knows');
   setTimeout(poll,600);
 }
 
@@ -2205,7 +2414,7 @@ async function reload(refresh){
       +'<td>'+esc(j.age)+'</td><td><span class=tag>'+esc(j.ats)+'</span></td>'
       +'<td>'+esc(j.company)+'</td><td>'+esc(trunc(j.title,60))+tag+'</td>'
       +'<td>'+esc(trunc(j.location,40))+'</td>'
-      +'<td><a href="'+esc(j.url)+'" target=_blank>&#8599;</a></td></tr>';}).join('');
+      +'<td>'+(webUrl(j.url)?'<a href="'+esc(j.url)+'" target=_blank>&#8599;</a>':'')+'</td></tr>';}).join('');
   document.getElementById('all').checked=false;syncBtn();}
 function toggleAll(c){document.querySelectorAll('.jc:not([disabled])').forEach(x=>x.checked=c.checked);syncBtn();}
 document.addEventListener('change',e=>{if(e.target.classList.contains('jc'))syncBtn();});
@@ -2264,8 +2473,9 @@ async function retryOne(btn){
   const real=(submitMode=='submit'||(submitMode=='default'&&DEFAULT_SUBMIT));
   if(!confirm('Re-apply to this job?'+(real?' This SUBMITS a real application.':' (dry-run — fills only)')))return;
   btn.disabled=true;btn.textContent='…';
-  try{await fetch('/api/retry',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({urls:[url],submit:submitMode})});}catch(e){}
-  toast('Retry queued');
+  let n=0;
+  try{n=(await(await fetch('/api/retry',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({urls:[url],submit:submitMode})})).json()).queued;}catch(e){}
+  toast(n?'Retry queued':'Not queued: already in the queue, or not a job the bot knows');
   setTimeout(poll,600);}
 let appsSort={col:null,dir:1};
 function sortApps(col,th){
@@ -2291,7 +2501,8 @@ function exportCSV(tbodyId,prefix){
   rows.forEach(r=>{
     const cells=[r.dataset.ts||'',r.dataset.companyDisplay||r.dataset.company||'',r.dataset.title||'',r.dataset.statusLabel||r.dataset.status||'',
       r.dataset.ats||'',r.dataset.att||'1',r.dataset.detail||''];
-    lines.push(cells.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(','));});
+    // A leading ' keeps text such as =HYPERLINK(...) from running as a formula.
+    lines.push(cells.map(c=>'"'+String(c).replace(/^(?=\s*[=+\-@])/,"'").replace(/"/g,'""')+'"').join(','));});
   const blob=new Blob([lines.join('\n')],{type:'text/csv'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);
   a.download=prefix+'_'+new Date().toISOString().slice(0,10)+'.csv';a.click();
@@ -2788,7 +2999,7 @@ async function loadBlockers(){
     const multi=isMultiSelect(it.question);
     const opts=(it.options&&it.options.length)
       ?'<div class=filterbar style="margin-bottom:8px;flex-wrap:wrap">'+it.options.map(o=>
-        '<button type=button class=chip onclick="pickBlockerOption(this,'+i+',\''+it.match+'\','+multi+')">'+esc(o)+'</button>').join('')+'</div>':'';
+        '<button type=button class=chip data-id="'+esc(it.match)+'" onclick="pickBlockerOption(this,'+i+',this.dataset.id,'+multi+')">'+esc(o)+'</button>').join('')+'</div>':'';
     return '<div class="card card-pad">'
       +'<div class=filterbar style="margin-bottom:8px"><span class="badge '+sev+'">&times;'+(it.seen||1)+'</span>'
       +'<span class=tag>'+esc(it.field_type||'field')+'</span>'
@@ -2797,8 +3008,8 @@ async function loadBlockers(){
       +opts
       +'<input class=in id="blk-ans-'+i+'" placeholder="Type an answer to resolve…" style="width:100%;margin-bottom:8px">'
       +'<div class=filterbar>'
-      +'<button class="btn btn-primary btn-sm" onclick="resolveBlocker(\''+it.match+'\','+i+')">Save &amp; resolve</button>'
-      +'<button class="btn btn-soft btn-sm" onclick="skipBlocker(\''+it.match+'\')">Skip</button>'
+      +'<button class="btn btn-primary btn-sm" data-id="'+esc(it.match)+'" onclick="resolveBlocker(this.dataset.id,'+i+')">Save &amp; resolve</button>'
+      +'<button class="btn btn-soft btn-sm" data-id="'+esc(it.match)+'" onclick="skipBlocker(this.dataset.id)">Skip</button>'
       +'</div></div>';}).join('')+'</div>';
 }
 function pickBlockerOption(btn,i,match,multi){
@@ -2816,13 +3027,13 @@ function pickBlockerOption(btn,i,match,multi){
 async function resolveBlocker(match,i){
   const el=document.getElementById('blk-ans-'+i);const ans=(el?el.value:'').trim();
   if(!ans){toast('Type an answer first');return;}
-  await fetch('/api/blockers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({match,action:'resolve',answer:ans})});
+  if(!await saveTo('/api/blockers',{match,action:'resolve',answer:ans}))return;
   toast('Saved — reused automatically from now on');
   loadBlockers();
 }
 async function skipBlocker(match){
   if(!confirm('Skip this one? It stays unanswered next time it comes up.'))return;
-  await fetch('/api/blockers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({match,action:'skip'})});
+  if(!await saveTo('/api/blockers',{match,action:'skip'}))return;
   toast('Skipped');
   loadBlockers();
 }
@@ -2866,8 +3077,8 @@ async function loadReview(){
       +(a.shot?'<img src="/api/shot?f='+encodeURIComponent(a.shot)+'" onclick="window.open(this.src)">':'')
       +'<div class=review-app-meta><b>'+esc(a.company)+'</b> <span class="sec-note">'+esc(a.role||'')+'</span></div>'
       +'<span class=tag>'+esc(a.ats||'')+'</span>'
-      +'<button class="btn btn-soft btn-sm" onclick="retryReview(\''+esc(a.id)+'\')">&#8635; Retry</button>'
-      +'<button class="btn btn-soft btn-sm" onclick="dismissReview(\''+esc(a.id)+'\')">Dismiss</button>'
+      +'<button class="btn btn-soft btn-sm" data-id="'+esc(a.id)+'" onclick="retryReview(this.dataset.id)">&#8635; Retry</button>'
+      +'<button class="btn btn-soft btn-sm" data-id="'+esc(a.id)+'" onclick="dismissReview(this.dataset.id)">Dismiss</button>'
       +'</div>').join('');
     return '<div class="card card-pad review-group">'
       +'<div class=filterbar style="margin-bottom:8px">'
@@ -2900,7 +3111,7 @@ function renderSkippedList(keys){
   if(!keys.length){el.innerHTML='';return;}
   el.innerHTML='<div class="sec-note" style="margin-bottom:6px">Always-guess list ('+keys.length+') — these won\'t be held for review anymore. Click one to undo:</div>'
     +'<div class=filterbar style="flex-wrap:wrap">'+keys.map(k=>
-      '<button type=button class=chip onclick="unskipReview(\''+esc(k)+'\')">'+esc(k)+' &times;</button>').join('')+'</div>';
+      '<button type=button class=chip data-id="'+esc(k)+'" onclick="unskipReview(this.dataset.id)">'+esc(k)+' &times;</button>').join('')+'</div>';
 }
 function pickReviewOption(btn,gi,multi){
   const inp=document.getElementById('rvg-'+gi);
@@ -2919,31 +3130,31 @@ async function resolveReviewGroup(gi){
   const g=reviewGroups[gi];if(!g)return;
   const el=document.getElementById('rvg-'+gi);const ans=(el?el.value:'').trim();
   if(!ans){toast('Type an answer first');return;}
-  await fetch('/api/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'resolve_question',question:g.question,answer:ans})});
+  if(!await saveTo('/api/review',{action:'resolve_question',question:g.question,answer:ans}))return;
   toast('Saved — reused for all '+g.apps.length+' application(s) waiting on it');
   loadReview();
 }
 async function skipReviewGroup(gi){
   const g=reviewGroups[gi];if(!g)return;
   if(!confirm('Stop holding "'+g.question+'" for review across all '+g.apps.length+' application(s) — the bot will just guess it from now on (undo anytime from the list at the top).'))return;
-  await fetch('/api/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'skip_question',question:g.question})});
+  if(!await saveTo('/api/review',{action:'skip_question',question:g.question}))return;
   toast('Will auto-guess this from now on');
   loadReview();
 }
 async function unskipReview(key){
-  await fetch('/api/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'unskip',key})});
+  if(!await saveTo('/api/review',{action:'unskip',key}))return;
   toast('Removed — held for review again next time');
   loadReview();
 }
 async function retryReview(id){
   if(!confirm('Retry this application now, submitting for real?'))return;
-  await fetch('/api/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,action:'retry',submit:'submit'})});
+  if(!await saveTo('/api/review',{id,action:'retry',submit:'submit'}))return;
   toast('Retry queued');
   loadReview();
 }
 async function dismissReview(id){
   if(!confirm('Dismiss this? It stays a dry run — you can still submit it from Applications later.'))return;
-  await fetch('/api/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,action:'dismiss'})});
+  if(!await saveTo('/api/review',{id,action:'dismiss'}))return;
   toast('Dismissed');
   loadReview();
 }
@@ -2974,14 +3185,14 @@ async function saveInterview(){
   };
   if(!fields.company){toast('Company is required');return;}
   const body=id?{kind:'interview',action:'update',id,fields}:{kind:'interview',action:'add',fields};
-  await fetch('/api/records',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!await saveTo('/api/records',body))return;
   closeInterviewForm();
   toast(id?'Interview updated':'Interview added');
   loadInterviews();
 }
 async function deleteInterview(id){
   if(!confirm('Delete this interview?'))return;
-  await fetch('/api/records',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'interview',action:'delete',id})});
+  if(!await saveTo('/api/records',{kind:'interview',action:'delete',id}))return;
   toast('Interview deleted');
   loadInterviews();
 }
@@ -3009,11 +3220,11 @@ async function loadInterviews(){
     '<tr><td>'+esc(it.company||'')+'</td><td>'+esc(trunc(it.title||'',55))+'</td><td>'+esc((it.stage||'').replace('_',' '))+'</td>'
     +'<td>'+esc(it.date||'')+'</td><td><span class="badge '+(OUTCOME_BADGE[it.outcome]||'info')+'">'+esc(it.outcome||'')+'</span></td>'
     +'<td class=detail>'+esc(trunc(it.notes||'',70))+'</td>'
-    +'<td style="white-space:nowrap"><button class=chip onclick="editInterviewById(\''+it.id+'\')">✏</button> '
-    +'<button class=chip onclick="deleteInterview(\''+it.id+'\')">🗑</button></td></tr>').join('');
+    +'<td style="white-space:nowrap"><button class=chip data-id="'+esc(it.id)+'" onclick="editInterviewById(this.dataset.id)">✏</button> '
+    +'<button class=chip data-id="'+esc(it.id)+'" onclick="deleteInterview(this.dataset.id)">🗑</button></td></tr>').join('');
 }
 
-/* ---------------- visa tracker (RecordStore + profile read-only) ---------------- */
+/* ---------------- visa tracker (RecordStore + profile answers) ---------------- */
 let visaItems=[];
 function openVisaForm(rec){
   document.getElementById('visaForm').style.display='block';
@@ -3035,14 +3246,14 @@ async function saveVisa(){
   };
   if(!fields.label){toast('Milestone name is required');return;}
   const body=id?{kind:'visa',action:'update',id,fields}:{kind:'visa',action:'add',fields};
-  await fetch('/api/records',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!await saveTo('/api/records',body))return;
   closeVisaForm();
   toast(id?'Milestone updated':'Milestone added');
   loadVisa();
 }
 async function deleteVisa(id){
   if(!confirm('Delete this milestone?'))return;
-  await fetch('/api/records',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'visa',action:'delete',id})});
+  if(!await saveTo('/api/records',{kind:'visa',action:'delete',id}))return;
   toast('Milestone deleted');
   loadVisa();
 }
@@ -3056,8 +3267,8 @@ async function loadVisa(){
     '<tr><td>'+esc(it.label||'')+'</td><td>'+esc(it.date||'')+'</td>'
     +'<td><span class="badge '+(it.status==='done'?'ok':'info')+'">'+esc(it.status||'')+'</span></td>'
     +'<td class=detail>'+esc(it.notes||'')+'</td>'
-    +'<td style="white-space:nowrap"><button class=chip onclick="editVisaById(\''+it.id+'\')">✏</button> '
-    +'<button class=chip onclick="deleteVisa(\''+it.id+'\')">🗑</button></td></tr>').join('');
+    +'<td style="white-space:nowrap"><button class=chip data-id="'+esc(it.id)+'" onclick="editVisaById(this.dataset.id)">✏</button> '
+    +'<button class=chip data-id="'+esc(it.id)+'" onclick="deleteVisa(this.dataset.id)">🗑</button></td></tr>').join('');
 }
 const VISA_KEYWORDS=['sponsor','visa','citizen','opt','h1b','h-1b','green card','authorization','work auth'];
 const VISA_LABELS={'work authorization':'Authorized to work','require sponsorship':'Requires sponsorship (standard)',
@@ -3067,13 +3278,36 @@ function visaLabel(q){
   if(VISA_LABELS[key])return VISA_LABELS[key];
   return (q||'').replace(/\b\w/g,c=>c.toUpperCase());
 }
+function visaRow(it){
+  return '<div class=drawer-row data-m="'+esc(it.match)+'"><span class=k>'+esc(visaLabel(it.question))+'</span>'
+    +'<span style="display:flex;gap:10px;align-items:flex-start"><span class=v style="white-space:pre-wrap">'+esc(it.answer)+'</span>'
+    +'<button class=chip style="padding:2px 9px;font-size:12px" onclick="editVisaAnswer(this)">Edit</button></span></div>';
+}
+function editVisaAnswer(btn){
+  const row=btn.closest('.drawer-row'),cur=row.querySelector('.v').textContent,label=row.querySelector('.k').textContent;
+  row.style.display='block';
+  row.innerHTML='<span class=k>'+esc(label)+'</span>'
+    +'<textarea class=in style="width:100%;min-height:64px;resize:vertical;margin:8px 0"></textarea>'
+    +'<div style="display:flex;gap:8px;align-items:center"><button class="btn btn-primary btn-sm" onclick="saveVisaAnswer(this)">Save</button>'
+    +'<button class=chip onclick="loadVisaProfile()">Cancel</button><span class=sec-note></span></div>';
+  const ta=row.querySelector('textarea');ta.setAttribute('aria-label',label);ta.value=cur;ta.focus();
+}
+async function saveVisaAnswer(btn){
+  const row=btn.closest('.drawer-row'),note=row.querySelector('.sec-note');
+  btn.disabled=true;note.textContent='Saving…';
+  let d;
+  try{d=await(await fetch('/api/profile-answer',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({match:row.dataset.m,answer:row.querySelector('textarea').value})})).json();}
+  catch(e){d={ok:false,error:'Could not reach the server.'};}
+  if(!d.ok){btn.disabled=false;note.textContent=d.error||'Could not save.';return;}
+  toast('Answer saved');loadVisaProfile();
+}
 async function loadVisaProfile(){
   let d;try{d=await(await fetch('/api/learned')).json();}catch(e){return;}
   const items=(d.items||[]).filter(it=>it.source==='profile'
     &&VISA_KEYWORDS.some(k=>(it.question||'').toLowerCase().includes(k)));
   const el=document.getElementById('visaProfile');
-  el.innerHTML=items.length?items.map(it=>
-    '<div class=drawer-row><span class=k>'+esc(visaLabel(it.question))+'</span><span class=v>'+esc(it.answer)+'</span></div>').join('')
+  el.innerHTML=items.length?items.map(visaRow).join('')
     :'<span class="sec-note">No sponsorship/visa answers found in profile.yaml.</span>';
   const sponsor=items.find(it=>(it.question||'').toLowerCase().trim()==='require sponsorship');
   const sb=document.getElementById('sponsorBadge');
@@ -3124,11 +3358,12 @@ function fmtAge(iso){
 }
 async function annotateDocAt(kind,idx,fields){
   const f=docItems[kind][idx];if(!f)return;
-  await fetch('/api/documents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,filename:f.filename,fields})});
+  if(!await saveTo('/api/documents',{kind,filename:f.filename,fields}))return;
   toast('Saved');
+  return true;
 }
 async function setActiveDoc(kind,idx,active){
-  await annotateDocAt(kind,idx,{active});
+  if(!await annotateDocAt(kind,idx,{active}))return;
   toast(active?'Marked active':'Unmarked');
   loadDocuments(kind);
 }
@@ -3212,12 +3447,12 @@ function renderLearned(){
 async function saveLearned(btn){
   const ta=btn.closest('tr').querySelector('textarea');
   btn.textContent='…';btn.disabled=true;
-  try{await fetch('/api/learned',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'edit',match:ta.dataset.m,answer:ta.value})});}catch(e){}
+  if(!await saveTo('/api/learned',{action:'edit',match:ta.dataset.m,answer:ta.value}))return;
   btn.textContent='✓ saved';toast('Answer saved');setTimeout(()=>{btn.textContent='Save';btn.disabled=false;},1200);}
 async function delLearned(btn){
   const tr=btn.closest('tr'),m=tr.querySelector('textarea').dataset.m;
   if(!confirm('Delete this saved answer? It will no longer be reused.'))return;
-  try{await fetch('/api/learned',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',match:m})});}catch(e){}
+  if(!await saveTo('/api/learned',{action:'delete',match:m}))return;
   tr.remove();learnedItems=learnedItems.filter(it=>(it.match||'')!==m);
   document.getElementById('learnedcount').textContent='('+learnedItems.length+')';
   toast('Answer deleted');}

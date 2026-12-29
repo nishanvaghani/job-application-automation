@@ -144,6 +144,55 @@
     return cleanText(el.innerText || el.textContent || "") || labelFor(el);
   }
 
+  const INLINE_TAGS = new Set(["SPAN", "B", "STRONG", "I", "EM", "A", "SUP"]);
+
+  function accessibleName(el) {
+    const own = cleanText(el.getAttribute("aria-label") || "");
+    if (own) return own;
+    return cleanText((el.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean)
+      .map((id) => document.getElementById(id)?.innerText || "").join(" "));
+  }
+
+  // The QUESTION a group of native radios/checkboxes answers. labelFor() on the
+  // first input would return that option's own label ("Yes"), so look at the
+  // group's accessible name, its legend, then the nearest text BEFORE the first
+  // option. "" (leave the group for the user) if another field comes first.
+  function groupQuestion(group) {
+    const holder = group[0].closest('[role="radiogroup"], [role="group"]');
+    if (holder && group.every((g) => holder.contains(g))) {
+      const name = accessibleName(holder);
+      if (name) return name;
+    }
+    const legend = group[0].closest("fieldset")?.querySelector("legend");
+    const legendText = legend && cleanText(legend.innerText);
+    if (legendText) return legendText;
+
+    const lbl = group[0].closest("label") ||
+      (group[0].id && document.querySelector(`label[for="${CSS.escape(group[0].id)}"]`));
+    let node = group[0];
+    if (lbl && (lbl.contains(node) || lbl.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)) node = lbl;
+    for (let hop = 0; hop < 6 && node && node !== document.body; hop++) {
+      let text = "";
+      for (let sib = node.previousSibling; sib; sib = sib.previousSibling) {
+        const isText = sib.nodeType === Node.TEXT_NODE;
+        if (!isText && sib.nodeType !== Node.ELEMENT_NODE) continue;
+        if (!isText && !sib.getClientRects().length) continue; // not rendered
+        if (!isText && (sib.matches("input, select, textarea") || sib.querySelector("input, select, textarea"))) {
+          if (!text) return "";
+          break;
+        }
+        const t = cleanText(isText ? sib.textContent : sib.innerText);
+        const inline = isText || INLINE_TAGS.has(sib.tagName);
+        if (text && !inline) break;
+        if (t) text = cleanText(t + " " + text);
+        if (text && !inline) break;
+      }
+      if (/[a-z]/i.test(text)) return text;
+      node = node.parentElement;
+    }
+    return "";
+  }
+
   function setNativeValue(el, value) {
     const proto = el.tagName === "TEXTAREA" ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
     const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
@@ -153,47 +202,52 @@
     el.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
+  // Which option says `want`? Same rules as pick_option() in src/apply.py: an
+  // exact match anywhere first, then whole words only ("Male" is not "Female",
+  // "No" is not "Not sure"), and null rather than a guess when it's unclear.
+  function bestOption(texts, want) {
+    const norm = (s) => cleanText(s).toLowerCase();
+    const w = norm(want);
+    const opts = texts.map(norm);
+    if (!w) return null;
+    if (opts.includes(w)) return opts.indexOf(w);
+    const at = (text, part) => { // -1, or where `part` stands in `text` as whole words
+      if (!part) return -1;
+      const m = new RegExp("(?<![\\p{L}\\p{N}_])" + part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\p{L}\\p{N}_+#])", "u").exec(text);
+      return m ? m.index : -1;
+    };
+    const hits = (test) => opts.map((o, i) => (test(o) ? i : -1)).filter((i) => i >= 0);
+    const opens = hits((o) => at(o, w) === 0);
+    if (opens.length) return opens[0];
+    const inside = hits((o) => at(o, w) > 0);
+    if (inside.length) return inside.length === 1 ? inside[0] : null;
+    const shorter = hits((o) => at(w, o) === 0); // answer "Yes, I am authorized", option "Yes"
+    return shorter.length === 1 ? shorter[0] : null;
+  }
+
   function setSelectValue(el, text) {
     const opts = Array.from(el.options);
-    const norm = (s) => cleanText(s).toLowerCase();
-    let opt = opts.find((o) => norm(o.text) === norm(text));
-    if (!opt) opt = opts.find((o) => norm(o.text).includes(norm(text)) || norm(text).includes(norm(o.text)));
-    if (!opt) return false;
-    el.value = opt.value;
+    const i = bestOption(opts.map((o) => o.text), text);
+    if (i === null) return false;
+    el.value = opts[i].value;
     el.dispatchEvent(new Event("change", { bubbles: true }));
     return true;
   }
 
   function clickBestRadio(inputs, text) {
-    const norm = (s) => cleanText(s).toLowerCase();
-    const want = norm(text);
-    if (!want) return false;
-    let best = null;
-    for (const inp of inputs) {
-      const lbl = norm(optionLabel(inp));
-      if (lbl === want) { best = inp; break; }
-      if (!best && (lbl.includes(want) || want.includes(lbl)) && lbl.length > 1) best = inp;
-    }
-    if (!best) return false;
-    best.click();
-    best.dispatchEvent(new Event("change", { bubbles: true }));
+    const i = bestOption(inputs.map((inp) => optionLabel(inp)), text);
+    if (i === null) return false;
+    inputs[i].click();
+    inputs[i].dispatchEvent(new Event("change", { bubbles: true }));
     return true;
   }
 
   async function clickBestAriaRadio(radios, text) {
-    const norm = (s) => cleanText(s).toLowerCase();
-    const want = norm(text);
-    if (!want) return false;
-    let best = null;
-    for (const r of radios) {
-      const lbl = norm(optionLabel(r));
-      if (lbl === want) { best = r; break; }
-      if (!best && lbl && (lbl.includes(want) || want.includes(lbl))) best = r;
-    }
-    if (!best) return false;
-    best.click();
-    best.dispatchEvent(new Event("change", { bubbles: true }));
-    await waitFor(() => best.getAttribute("aria-checked") === "true", 300);
+    const i = bestOption(radios.map((r) => optionLabel(r)), text);
+    if (i === null) return false;
+    radios[i].click();
+    radios[i].dispatchEvent(new Event("change", { bubbles: true }));
+    await waitFor(() => radios[i].getAttribute("aria-checked") === "true", 300);
     return true;
   }
 
@@ -238,12 +292,9 @@
     const menu = await ensureOpen(trigger);
     if (!menu) return false;
     const opts = Array.from(menu.querySelectorAll('[role="option"]'));
-    const norm = (s) => cleanText(s).toLowerCase();
-    const want = norm(text);
-    let best = opts.find((o) => norm(o.innerText) === want);
-    if (!best) best = opts.find((o) => norm(o.innerText).includes(want) || want.includes(norm(o.innerText)));
-    if (!best) { await ensureClosed(trigger); return false; }
-    best.click();
+    const i = bestOption(opts.map((o) => o.innerText), text);
+    if (i === null) { await ensureClosed(trigger); return false; }
+    opts[i].click();
     await waitFor(() => trigger.getAttribute("aria-expanded") !== "true", 500);
     return true;
   }
@@ -285,9 +336,7 @@
         if (group.some((g) => g.checked)) return; // already answered
         const options = group.map((g) => optionLabel(g)).filter(Boolean);
         if (options.length < 2) return;
-        const fieldset = group[0].closest("fieldset");
-        const groupQuestion = (fieldset && labelFor(fieldset)) || labelFor(group[0]);
-        found.push({ kind: "radiogroup", els: group, question: groupQuestion, field_type: "select", options });
+        found.push({ kind: "radiogroup", els: group, question: groupQuestion(group), field_type: "select", options });
         return;
       }
       if (["submit", "button", "hidden", "file", "image", "reset"].includes(type)) return;

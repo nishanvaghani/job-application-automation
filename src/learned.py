@@ -12,74 +12,26 @@ saved answer adapts to every company that asks the same thing.
 """
 from __future__ import annotations
 
-import json
-import os
-import re
-import tempfile
-import threading
 from datetime import datetime, timezone
-from difflib import SequenceMatcher
 from pathlib import Path
 
-
-def _normkey(question: str, company: str = "") -> str:
-    q = (question or "").lower()
-    if company:
-        q = q.replace(company.lower(), " ")
-    q = re.sub(r"[^a-z0-9 ]", " ", q)
-    return re.sub(r"\s+", " ", q).strip()
+from .json_store import JsonStore
+from .question_match import normkey as _normkey, same_question, similarity, template_company, upgrade_key
 
 
-class LearnedAnswers:
+class LearnedAnswers(JsonStore):
     def __init__(self, path: Path, threshold: float = 0.9):
-        self.path = Path(path)
+        super().__init__(path)
         self.threshold = threshold
-        self._lock = threading.Lock()
-        self._items: list[dict] = []
-        self._mtime = 0.0
-        self._load()
 
-    # ------------------------------------------------------------------ file io
     def _load(self) -> None:
-        try:
-            mtime = self.path.stat().st_mtime
-        except OSError:
-            self._items = []
-            self._mtime = 0.0
-            return
-        if mtime == self._mtime and self._items:
-            return
-        try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-            self._items = data if isinstance(data, list) else []
-        except Exception:  # noqa: BLE001 — corrupt/empty file -> start fresh
-            self._items = []
-        self._mtime = mtime
-
-    def _write(self) -> None:
-        # Atomic write: with several apply workers running in parallel (each its
-        # own LearnedAnswers instance on the same file), a plain write_text could
-        # leave a half-written/corrupt file if two save concurrently. Write a
-        # UNIQUE temp (mkstemp — two writers must not share one temp name, or the
-        # second os.replace races the first) then os.replace (atomic) so a reader
-        # always sees a complete file; concurrent writers just last-writer-win.
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(dir=str(self.path.parent),
-                                   prefix=self.path.name + ".", suffix=".tmp")
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                fh.write(json.dumps(self._items, indent=2, ensure_ascii=False))
-            os.replace(tmp, self.path)
-        except BaseException:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-            raise
-        try:
-            self._mtime = self.path.stat().st_mtime
-        except OSError:
-            pass
+        before = self._data
+        super()._load()
+        if self._data is not before:
+            for it in self._data:
+                q = it.get("question") or ""
+                if "+" in q or "#" in q:
+                    it["match"] = upgrade_key(it.get("match") or "", q)
 
     # ------------------------------------------------------------------ lookup
     def get(self, question: str, company: str = "") -> str | None:
@@ -90,18 +42,17 @@ class LearnedAnswers:
         with self._lock:
             self._load()
             ans = None
-            for it in self._items:                       # exact normalized key
+            for it in self._data:                       # exact normalized key
                 if it.get("match") == key:
                     ans = it.get("answer")
                     break
             if ans is None:                              # fuzzy
-                best, score = None, 0.0
-                for it in self._items:
-                    r = SequenceMatcher(None, key, it.get("match", "")).ratio()
-                    if r > score:
-                        best, score = it.get("answer"), r
-                if best is not None and score >= self.threshold:
-                    ans = best
+                score = 0.0
+                for it in self._data:
+                    match = it.get("match", "")
+                    r = similarity(key, match, self.threshold)
+                    if r > score and same_question(key, match, question, it.get("question", "")):
+                        ans, score = it.get("answer"), r
         if not ans:
             return None
         return ans.replace("{company}", company) if company else ans.replace("{company}", "").strip()
@@ -109,8 +60,9 @@ class LearnedAnswers:
     def candidates(self, question: str, company: str = "", floor: float = 0.4,
                    limit: int = 5) -> list[dict]:
         """Near-miss matches — textually related enough to be worth a semantic
-        second look, but below get()'s strict fuzzy threshold (so get() already
-        returned None for this exact call). Used for the LLM-backed paraphrase
+        second look, though get() already returned None for this exact call:
+        either below its strict fuzzy threshold, or close in spelling but
+        refused by same_question(). Used for the LLM-backed paraphrase
         fallback: different companies often ask the identical screening question
         in genuinely different words ("Are you a U.S. Citizen?" vs "Do you hold
         United States citizenship?"), which score low on character-level
@@ -124,9 +76,9 @@ class LearnedAnswers:
         with self._lock:
             self._load()
             scored = []
-            for it in self._items:
-                r = SequenceMatcher(None, key, it.get("match", "")).ratio()
-                if floor <= r < self.threshold:
+            for it in self._data:
+                r = similarity(key, it.get("match", ""), floor)
+                if r:
                     scored.append((r, it))
             scored.sort(key=lambda t: -t[0])
             out = []
@@ -136,57 +88,53 @@ class LearnedAnswers:
                 out.append({"question": it.get("question", ""), "answer": ans, "score": round(r, 3)})
             return out
 
-    def save(self, question: str, answer: str, company: str = "") -> None:
+    def save(self, question: str, answer: str, company: str = "") -> bool:
+        """Save an answer; False if it was not saved (blank, or the file is damaged)."""
         key = _normkey(question, company)
         if not key or not (answer or "").strip():
-            return
-        templated = (re.sub(re.escape(company), "{company}", answer, flags=re.IGNORECASE)
-                     if company else answer)
-        with self._lock:
-            self._load()
-            for it in self._items:                       # update in place if exists
+            return False
+        templated = template_company(answer, company)
+        with self._writing():
+            if not self._ready():
+                return False
+            for it in self._data:                       # update in place if exists
                 if it.get("match") == key:
                     it["answer"] = templated
                     it["question"] = question
                     it["ts"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-                    self._write()
-                    return
-            self._items.append({
+                    return self._write()
+            self._data.append({
                 "match": key, "question": question, "answer": templated,
                 "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             })
-            self._write()
+            return self._write()
 
     # ------------------------------------------------------------------ manage
     def all(self) -> list[dict]:
         """Every saved Q&A (newest first) — for the dashboard's review screen."""
         with self._lock:
             self._load()
-            return [dict(it) for it in reversed(self._items)]
+            return [dict(it) for it in reversed(self._data)]
 
     def update(self, match: str, answer: str) -> bool:
         """Edit the saved answer for an entry (by its normalized key)."""
-        with self._lock:
-            self._load()
-            for it in self._items:
+        with self._writing():
+            if not self._ready():
+                return False
+            for it in self._data:
                 if it.get("match") == match:
                     it["answer"] = (answer or "").strip()
                     it["ts"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-                    self._write()
-                    return True
+                    return self._write()
             return False
 
     def delete(self, match: str) -> bool:
         """Remove a saved Q&A (by its normalized key)."""
-        with self._lock:
-            self._load()
-            before = len(self._items)
-            self._items = [it for it in self._items if it.get("match") != match]
-            if len(self._items) != before:
-                self._write()
-                return True
+        with self._writing():
+            if not self._ready():
+                return False
+            before = len(self._data)
+            self._data = [it for it in self._data if it.get("match") != match]
+            if len(self._data) != before:
+                return self._write()
             return False
-
-    def __len__(self) -> int:
-        self._load()
-        return len(self._items)
