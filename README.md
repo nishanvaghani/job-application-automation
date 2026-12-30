@@ -59,7 +59,10 @@ flowchart LR
   catches the rest ("Are you a U.S. citizen?" ≈ "Do you hold United States citizenship?").
 - **No fabrication by design.** The LLM only sees my resume and profile and is told
   never to invent facts. Low-confidence guesses are **held as dry runs** in a
-  Needs Review queue instead of being submitted.
+  "Needs You" page instead of being submitted, and go out once you answered the
+  application's last open question (10 seconds to undo, or switch it to manual).
+  A "Yes" to "worked here before?", "relatives here?" or "criminal record?" is always
+  held until you confirm it, and a confirmation counts for that one company only.
 - **Concurrency done carefully.** A pool of 1–5 browser workers applies in parallel.
   SQLite (WAL) writes, the Excel log, and human prompts are serialized behind locks.
   In-flight roles are reserved so two workers never apply to two postings of the
@@ -83,8 +86,8 @@ flowchart LR
 | Find & Apply: live postings ranked by resume fit | Analytics: 30-day activity, portal and outcome split |
 |---|---|
 | ![Find & Apply](docs/screenshots/find.png) | ![Analytics](docs/screenshots/analytics.png) |
-| **Applications: full audit log with per-row retry** | **Blockers: answer an unknown question once, reused everywhere** |
-| ![Applications](docs/screenshots/apps.png) | ![Blockers](docs/screenshots/blockers.png) |
+| **Applications: full audit log with per-row retry** | **Needs You: answer an open question once, then send what it was holding back** |
+| ![Applications](docs/screenshots/apps.png) | ![Needs You](docs/screenshots/needs-you.png) |
 
 **Answer Brain:** every saved answer (curated bank, learned, profile) in one editable view.
 
@@ -208,6 +211,9 @@ One page with all the filters and controls:
 - Live **queue/status**, **stats cards**, and a filterable **history** table
   (All / Submitted / Errors / Skipped / Needs code / Dry run, plus text search)
   with a per-row **Retry** button
+- **Job Filters page** — skips jobs that clearly require a security clearance, US
+  citizenship or "U.S. person" status, wherever they were found. Block or unblock
+  companies, see what was skipped and why, and use "Apply anyway" to override.
 - **"Needs your answer" box** — when a form hits a question nothing knows the
   answer to, it appears here; answering it unblocks the worker and saves the
   answer for every future occurrence

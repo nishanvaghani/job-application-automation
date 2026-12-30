@@ -97,6 +97,15 @@ discovery:
     - "Python Engineer"
     - "Distributed Systems"
     - "System Design"
+    - "DevOps"
+    - "SRE"
+    - "Site Reliability"
+    - "Platform Engineer"
+    - "Platform Developer"
+    - "Cloud Engineer"
+    - "Cloud Developer"
+    - "Cloud Infrastructure Engineer"
+    - "Data Engineer"
 
   # Skip defense / aerospace companies (SpaceX, Anduril, Palantir, Lockheed, etc.)
   # and any role whose title requires a security clearance / U.S. citizenship —
@@ -115,6 +124,10 @@ discovery:
     - "federalitconsultingfeditc"  # Federal IT Consulting (FEDITC)
     - "sti"                        # STI — Aerospace/UAS division
     - "barbaricum"                 # Barbaricum
+    - "vardaspace"                 # Varda — "only hire U.S. persons"
+    - "systemstechnologyresearch"  # STR — clearance / US citizen
+    - "grvty"                      # GRVTY — TS/SCI clearance
+    - "twosixtechnologies"         # Two Six Technologies — security clearance
 
   # Optional: only keep jobs whose location contains ANY of these. Empty = anywhere.
   locations: [
@@ -393,8 +406,12 @@ discovery:
 
   # Optional: DROP jobs whose title contains ANY of these (this is an EXCLUDE
   # list — never put "Software"/"Engineer" here or every target role is dropped).
-  title_excludes:
+  # Only as whole words: "Intern" must not drop "Internal Tools" or "International".
+  title_excludes_words:
     - "Intern"
+    - "Interns"
+  # Anywhere in the title:
+  title_excludes:
     - "Internship"
     - "Director"
     - "Vice President"

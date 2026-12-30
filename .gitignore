@@ -13,6 +13,9 @@ __pycache__/
 venv/
 data/gmail_token.json*
 config/learned_answers.json
+config/choice_answers.json
+config/confirmed_answers.json
+config/auto_send.json
 # --- personal data / run artifacts (keep OFF GitHub) ---
 # (comments MUST be on their own line — inline comments break the pattern)
 config/profile.yaml
@@ -25,6 +28,7 @@ config/skipped_review.json
 config/resume_notes.json
 config/cover_letter_notes.json
 config/interviews.json
+config/job_filter.json*
 config/.dead_*.txt
 backups/
 *.pdf

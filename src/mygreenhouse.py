@@ -17,8 +17,13 @@ logged — tune them from the first real run's terminal output.
 from __future__ import annotations
 
 import re
+import time
 from datetime import datetime, timezone
-from urllib.parse import quote_plus
+from urllib.parse import parse_qs, quote_plus, urlparse
+
+from .discover import Job, _location_ok, clearly_foreign, names_us, title_excluded
+from .job_filter import JobFilter
+from .question_answerer import _US_STATE_ABBR
 
 BASE = "https://my.greenhouse.io"
 
@@ -26,6 +31,54 @@ BASE = "https://my.greenhouse.io"
 _BOARD_RE = re.compile(r"(?:job-)?boards\.greenhouse\.io/[a-z0-9_.-]+/jobs/\d+", re.I)
 # Internal MyGreenhouse job pages (resolved one level to find the board URL).
 _INTERNAL_RE = re.compile(r"my\.greenhouse\.io/(?:jobs|postings)/[\w-]+", re.I)
+
+
+def outside_us(tags: list[str], allow: list[str]) -> bool:
+    """A search result's tags (places, and words like "Hybrid") show no US place.
+    ANY US place keeps the job. A bare city or country counts too: "Bengaluru" has
+    no comma and used to slip through. Tags naming no place never drop a job."""
+    if any(names_us(t) for t in tags):
+        return False
+    places = [t for t in tags if "," in t]
+    return any(clearly_foreign(t) for t in tags) or (
+        bool(places) and not any(_location_ok(t, allow) for t in places))
+
+
+class SearchFilterError(RuntimeError):
+    """The search could not be limited to the wanted place or date, so its results
+    would be the wrong jobs."""
+
+
+_STATES = {abbr.upper(): name.title().replace(" Of ", " of ") for name, abbr in _US_STATE_ABBR.items()}
+_US_WORDS = {"", "us", "usa", "united states", "united states of america", "the united states"}
+
+
+def place_to_type(text: str) -> str | None:
+    """What to type in Greenhouse's place box, which knows "Dallas, Texas" but not
+    "Dallas, TX" or "USA". Blank means the United States. None: not a place."""
+    parts = [" ".join(p.split()) for p in (text or "")[:200].split(",")]
+    parts = [p for p in parts if p]
+    if ", ".join(parts).lower().replace(".", "") in _US_WORDS:
+        return "United States"
+    if re.match(r"(?i)(remote|anywhere|hybrid|work from home)\b", parts[0]):
+        return None
+    if len(parts) == 1 and re.search(r"\S [A-Z]{2}$", parts[0]):        # "Dallas TX"
+        parts = [parts[0][:-3], parts[0][-2:]] if parts[0][-2:] in _STATES else parts
+    if len(parts) > 1 and parts[-1].lower().replace(".", "") in _US_WORDS:
+        parts[-1] = "United States"
+    return ", ".join(_STATES.get(p.upper(), p) if i or p.isupper() else p for i, p in enumerate(parts))
+
+
+def best_place(want: str, options: list[str]) -> int | None:
+    """Which offered place is the wanted one: "<want>, United States" (Georgia the
+    state, not the country), then exactly it, then the first "<want>, ...". Never a
+    place that merely contains the words."""
+    w, opts = want.lower(), [" ".join(o.split()).lower() for o in options]
+    for fits in (lambda o: o == w + ", united states", lambda o: o == w, lambda o: o.startswith(w + ",")):
+        for i, o in enumerate(opts):
+            if fits(o):
+                return i
+    return None
 
 
 class MyGreenhouse:
@@ -87,20 +140,16 @@ class MyGreenhouse:
                 self._p(progress, "✅ signed in without a security code"); return True
             print("  ! MyGreenhouse: no security-code prompt and not signed in — aborting")
             return False
-        # A code IS required — wait for the fresh one to arrive, then fetch + enter it.
-        initial = int(self.cfg.verify("code_initial_wait_seconds", 45))
-        self._p(progress, f"waiting {initial}s for the fresh security code to land in Gmail "
-                          "(subject \"Here's your MyGreenhouse security code\")…")
-        page.wait_for_timeout(max(initial, 1) * 1000)
-        if self._logged_in(page):   # signed in while we waited
-            self._p(progress, "✅ signed in without a security code"); return True
+        # A code IS required. Only the one just requested can work, and a few wrong ones
+        # lock the sign-in, so keep checking until it arrives; never try older codes.
         self._p(progress, "fetching the security code from Gmail (up to 180s)…")
         codes = self.codes.fetch_candidates(clicked_at, company="mygreenhouse",
-                                            limit=4, timeout_s=180)
+                                            limit=4, timeout_s=180, fresh_only=True)
         if not codes:
             if self._logged_in(page):
                 self._p(progress, "✅ signed in without a security code"); return True
-            print("  ! MyGreenhouse: no security code arrived (check Gmail access)"); return False
+            print("  ! MyGreenhouse: no new security code arrived within 3 minutes (check Gmail access, "
+                  "or wait a while: Greenhouse limits how often it sends one)"); return False
         self._p(progress, "entering the security code…")
         for code in codes:
             # A PREVIOUS candidate code in this same loop may have actually
@@ -121,9 +170,13 @@ class MyGreenhouse:
                 # full stale-element timeout cost for no reason. Exits the
                 # instant login is detected instead of always waiting the
                 # full window.
-                for _ in range(10):
+                # Boxes gone = the code was accepted: give the next page longer,
+                # rather than go through the other codes with nowhere to type them.
+                for i in range(40):
                     if self._logged_in(page):
-                        self._p(progress, f"✅ signed in (code {code})"); return True
+                        self._p(progress, "✅ signed in"); return True
+                    if i >= 10 and self._code_boxes(page):
+                        break
                     page.wait_for_timeout(1000)
         if self._logged_in(page):
             self._p(progress, "✅ signed in"); return True
@@ -224,9 +277,9 @@ class MyGreenhouse:
             out = ""
             for i in range(cnt):
                 try:
-                    out += (boxes.nth(i).input_value() or "")
-                except Exception:  # noqa: BLE001
-                    pass
+                    out += (boxes.nth(i).input_value(timeout=ACT) or "")
+                except Exception:  # noqa: BLE001 — gone, and so are the rest
+                    break
             return out.replace(" ", "")
 
         # Every action below gets an explicit SHORT timeout. Without one,
@@ -243,6 +296,14 @@ class MyGreenhouse:
         # leftover candidate codes; 800ms keeps that same worst case under
         # a minute while still being generous for a genuinely-live element).
         ACT = 800
+        # A complete code is sent by itself. Notice that, so it is never sent twice:
+        # Greenhouse counts both and soon says "too many attempts".
+        sent: list[str] = []
+
+        def on_request(r) -> None:
+            if r.method == "POST" and urlparse(r.url).path.endswith("/submit_code"):
+                sent.append(r.url)
+        page.on("request", on_request)
         # Clear any leftover value (a retry keeps the rejected code in the boxes).
         try:
             for i in range(cnt):
@@ -255,9 +316,16 @@ class MyGreenhouse:
         try:
             boxes.first.click(timeout=ACT)
             page.keyboard.type(want, delay=90)
-            page.wait_for_timeout(500)
+            self._until(page, lambda: sent or not boxes.count(), 1.5)
         except Exception:  # noqa: BLE001
             pass
+        finally:
+            page.remove_listener("request", on_request)
+        # Sent, and the boxes disappear: nothing left to read back or fill in (waiting
+        # for each missing box used to take minutes).
+        if sent or not boxes.count():
+            print("  🔐 MyGreenhouse: code sent")
+            return True
         # FALLBACK: per-box fill if the keystrokes didn't register.
         if typed()[:len(want)].lower() != want.lower():
             try:
@@ -290,9 +358,86 @@ class MyGreenhouse:
     _DATE_LABEL = {"1": "Within 1 day", "5": "Within 5 days",
                    "10": "Within 10 days", "30": "Within 30 days"}
 
+    @staticmethod
+    def _in_address(page, name: str) -> str:
+        return (parse_qs(urlparse(page.url).query).get(name) or [""])[0]
+
+    def _set_filters(self, page, want: str, date_posted: str) -> str:
+        """Select the place and the "Date posted" window. Returns the place as
+        Greenhouse names it. Raises SearchFilterError if either did not take."""
+        place = self._choose_place(page, want)
+        label = self._DATE_LABEL.get(str(date_posted).strip())
+        if label:
+            try:
+                page.get_by_role("button", name=re.compile(r"^\s*Date posted", re.I)).first.click(timeout=4000)
+                page.get_by_text(label, exact=True).first.click(timeout=4000)
+            except Exception as exc:  # noqa: BLE001
+                raise SearchFilterError(f"Couldn't choose the date “{label}” on Greenhouse.") from exc
+        try:                       # the address takes the choices over at the latest now
+            page.get_by_role("button", name="Search", exact=True).first.click(timeout=4000)
+        except Exception as exc:  # noqa: BLE001
+            raise SearchFilterError("Couldn't press Search on Greenhouse.") from exc
+        if not self._until(page, lambda: self._in_address(page, "location") == place):
+            raise SearchFilterError(f"Greenhouse did not accept the location “{place}”.")
+        if label and not self._until(page, lambda: self._in_address(page, "date_posted")):
+            raise SearchFilterError(f"Greenhouse did not accept the date “{label}”.")
+        return place
+
+    @staticmethod
+    def _until(page, true, seconds: float = 4) -> bool:
+        end = time.monotonic() + seconds
+        while not true():
+            if time.monotonic() > end:
+                return False
+            page.wait_for_timeout(200)
+        return True
+
+    def _choose_place(self, page, want: str) -> str:
+        # Only the search bar's own box and its own list. The open job's application
+        # form is on this page too, with more boxes and a hidden phone-country list
+        # that also says "United States" (clicking that is what used to fail).
+        box = page.locator(".select__control").filter(
+            has=page.locator(".select__placeholder, .select__single-value")).filter(
+            has_text=re.compile(r"^\s*Location\s*$")).locator("input[role='combobox']").first
+        try:
+            box.wait_for(timeout=8000)
+            box_id = (box.get_attribute("id") or "").removesuffix("-input")
+            box.click(timeout=4000)
+            box.press_sequentially(want, delay=30, timeout=15000)
+        except Exception as exc:  # noqa: BLE001
+            raise SearchFilterError(f"Couldn't use Greenhouse's location box to choose “{want}”.") from exc
+        # The list arrives late and shows the previous answer until then, so wait for
+        # the wanted place itself, in a list that has stopped changing.
+        options = page.locator(f"[id^='{box_id}-option-']")
+        shown = page.locator(".select__single-value").first
+        seen, since = [], time.monotonic()
+        end = since + 10
+        while time.monotonic() < end:
+            now = options.all_inner_texts()
+            if now != seen:
+                seen, since = now, time.monotonic()
+            i = best_place(want, now)
+            if i is not None and time.monotonic() - since >= 0.6:
+                name = " ".join(now[i].split())
+                try:
+                    options.nth(i).click(timeout=3000)
+                except Exception:  # noqa: BLE001 — the list changed under us: look again
+                    continue
+                if not self._until(page, lambda: shown.count() and " ".join(shown.inner_text().split()) == name):
+                    raise SearchFilterError(f"Greenhouse did not accept the location “{name}”.")
+                print(f"  · MyGreenhouse: location set to '{name}'")
+                return name
+            page.wait_for_timeout(200)
+        raise SearchFilterError(f"Greenhouse has no place called “{want}”.")
+
     def harvest(self, page, query: str = "software engineer", date_posted: str = "1",
                 location: str = "", max_jobs: int = 30, progress=None) -> list[str]:
-        """Return public Greenhouse board URLs for the search results."""
+        """Return public Greenhouse board URLs for the search results.
+        Raises SearchFilterError rather than return jobs from the wrong place."""
+        want = place_to_type(location)
+        if want is None:
+            raise SearchFilterError(f"“{location.strip()[:60]}” is not a place Greenhouse can search. Type a city, "
+                                    "state or country, or leave the location empty for the United States.")
         self._p(progress, f"signed in — opening the jobs search page for '{query}'…")
         try:
             page.goto(f"{BASE}/jobs?query={quote_plus(query)}",
@@ -315,7 +460,7 @@ class MyGreenhouse:
         page.wait_for_timeout(2000)
         self._p(progress, "applying filters (location, date posted)…")
         # Drive the search UI explicitly (the URL params may not stick): type the
-        # job title and click Search. Date filter defaults to "Within 1 day".
+        # job title, then choose the place and the date.
         sb = page.locator("input[placeholder='Search for a job title'], "
                           "input[aria-label='Search for a job title']").first
         if sb.count():
@@ -324,50 +469,26 @@ class MyGreenhouse:
                 page.wait_for_timeout(300)
             except Exception:  # noqa: BLE001
                 pass
-        # Location filter — default to the United States so it searches US jobs. Only
-        # apply it if the combobox offers a matching option; otherwise leave it blank
-        # and rely on the per-card US check below (so we never accidentally zero out
-        # the results with an unmatched location string).
-        loc_query = (location or "").strip() or "United States"
+        # Without the right place and date the results are the wrong jobs, so these
+        # must really be selected: a second try on a fresh page, then give up.
         try:
-            lb = page.locator("#react-select-3-input, "
-                              "input[role='combobox'][aria-autocomplete='list'], "
-                              "input[placeholder*='ocation' i]").first
-            if lb.count():
-                lb.click(); lb.fill(loc_query); page.wait_for_timeout(1500)
-                opt = page.locator("[role='option'], .select__option").filter(
-                    has_text=re.compile(re.escape(loc_query), re.I)).first
-                if opt.count():
-                    opt.click(timeout=3000); page.wait_for_timeout(800)
-                    print(f"  · MyGreenhouse: location filter set to '{loc_query}'")
-                else:
-                    try:
-                        lb.fill("")
-                    except Exception:  # noqa: BLE001
-                        pass
-                    print(f"  · MyGreenhouse: no '{loc_query}' location option — using the card US-filter")
-        except Exception:  # noqa: BLE001
-            print(f"  · MyGreenhouse: couldn't set location '{loc_query}' — card US-filter still applies")
-        # Set the "Date posted" window by opening its dropdown and clicking the radio
-        # whose label matches (Within 1/5/10/30 days). Default page state is 1 day.
-        want = self._DATE_LABEL.get(str(date_posted).strip())
-        if want and want != "Within 1 day":
-            try:
-                self._click_any(page, ["Date posted", "Date Posted", "Date"])
-                page.wait_for_timeout(700)
-                opt = page.get_by_text(want, exact=True).first
-                if opt.count():
-                    opt.click(timeout=3000)
-                    page.wait_for_timeout(600)
-                    self._click_any(page, ["Apply", "Done"])   # if the dropdown needs confirm
-                    page.wait_for_timeout(800)
-                else:
-                    print(f"  · MyGreenhouse: date option '{want}' not found — left at default")
-            except Exception:  # noqa: BLE001
-                print(f"  · MyGreenhouse: couldn't set date filter to '{want}'")
-        self._click_any(page, ["Search"])
-        self._p(progress, "searching…")
-        page.wait_for_timeout(4000)
+            place = self._set_filters(page, want, date_posted)
+        except SearchFilterError as first:
+            print(f"  · MyGreenhouse: {first} Trying once more…")
+            page.reload(wait_until="domcontentloaded", timeout=45000)
+            page.wait_for_timeout(2000)
+            place = self._set_filters(page, want, date_posted)
+        self._p(progress, f"searching in {place}…")
+        # Both choices are now in the address. Opening it afresh shows only the
+        # matching jobs; pressing Search leaves the old list up until the answer comes.
+        page.goto(page.url, wait_until="domcontentloaded", timeout=45000)
+        try:
+            page.wait_for_selector("[data-provides='search-result']", timeout=10000)
+        except Exception:  # noqa: BLE001 — no job matches
+            pass
+        page.wait_for_timeout(1500)
+        if self._in_address(page, "location") != place:
+            raise SearchFilterError(f"Greenhouse did not keep the location “{place}”.")
 
         def _read_cards():
             # Parse each currently-rendered result card: href (/<company>/jobs/<id>),
@@ -385,13 +506,15 @@ class MyGreenhouse:
                 return out;
             }""")
 
-        from .discover import _location_ok
         title_kw = [str(k).lower() for k in (self.cfg.discovery("title_keywords", []) or [])]
-        title_excl = [str(x).lower() for x in (self.cfg.discovery("title_excludes", []) or [])]
+        disc = self.cfg.settings.get("discovery") or {}
         allow = [str(a).lower() for a in (self.cfg.discovery("locations", []) or [])]
         urls, seen, skip_loc, skip_fin = [], set(), 0, 0
         seen_hrefs: set[str] = set()
         n_cards = 0
+
+        skip = JobFilter(self.cfg).quick_reason
+        self.filtered = []
 
         def _absorb(cards) -> None:
             nonlocal skip_loc, skip_fin, n_cards
@@ -416,7 +539,7 @@ class MyGreenhouse:
                 # board-scan discover() path's _passes_basic) — "VP, Engineering"/
                 # "VP of Engineering" kept getting through even with "Vice
                 # President" excluded, since nothing here ever checked excludes.
-                if title_excl and any(x in title for x in title_excl):
+                if title_excluded(title, disc):
                     skip_fin += 1; continue
                 # The bare "engineer"/"developer" fallback below used to accept
                 # ANY discipline of engineer — "Mechanical Engineer", "Electrical
@@ -430,13 +553,13 @@ class MyGreenhouse:
                 if title_kw and not (any(k in title for k in title_kw) or "software" in title):
                     skip_fin += 1; continue
                 tags = c.get("tags") or []
-                # Explicit place tags ("City, ST" / "City, Country") decide US-or-not.
-                # If multiple, ANY US place keeps it. Remote/work-type-only
-                # tags (no comma) don't veto — kept for the apply step.
-                place_tags = [t for t in tags if "," in t]
-                if place_tags and not any(_location_ok(t, allow) for t in place_tags):
-                    skip_loc += 1; continue   # has explicit location(s), none in the US
+                if outside_us(tags, allow):
+                    skip_loc += 1; continue
                 url = f"https://job-boards.greenhouse.io/{m.group(1)}/jobs/{m.group(2)}"
+                why = skip(m.group(1), c.get("title") or "")
+                if why:                     # takes no place among the max_jobs
+                    self.filtered.append((Job(m.group(1), m.group(2), (c.get("title") or "").strip(), ", ".join(tags), url, ""), why))
+                    continue
                 if url not in seen:
                     seen.add(url); urls.append(url)
 
@@ -452,7 +575,17 @@ class MyGreenhouse:
         for _ in range(240):
             if len(urls) >= max_jobs:
                 break
-            page.mouse.wheel(0, 20000)
+            # The list scrolls inside its own panel, so turning the mouse wheel over the
+            # page did nothing and only the first 12 jobs were ever read.
+            page.evaluate("""() => {
+                const cards = document.querySelectorAll('[data-provides="search-result"]');
+                let e = cards[cards.length - 1];
+                if (e) e.scrollIntoView({block: 'end'});
+                for (; e; e = e.parentElement)
+                    if (e.scrollHeight > e.clientHeight && /auto|scroll/.test(getComputedStyle(e).overflowY))
+                        e.scrollTop = e.scrollHeight;
+                window.scrollTo(0, document.documentElement.scrollHeight);
+            }""")
             page.wait_for_timeout(1000)
             _absorb(_read_cards())
             if len(seen_hrefs) == prev:
@@ -463,5 +596,5 @@ class MyGreenhouse:
                 stable, prev = 0, len(seen_hrefs)
         print(f"  MyGreenhouse: {n_cards} position card(s) loaded")
         print(f"  MyGreenhouse: '{query}' → {len(urls)} US Softare job(s) "
-              f"(of {n_cards} cards; skipped {skip_loc} non-US, {skip_fin} non-software)")
+              f"(of {n_cards} cards; skipped {skip_loc} non-US, {skip_fin} non-software, {len(self.filtered)} by the job filter)")
         return urls[:max_jobs]

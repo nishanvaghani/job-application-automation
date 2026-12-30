@@ -20,6 +20,8 @@ from .question_match import normkey as _normkey, same_question, similarity, temp
 
 
 class LearnedAnswers(JsonStore):
+    shape = dict.fromkeys(("match", "question", "answer", "ts"), str)
+
     def __init__(self, path: Path, threshold: float = 0.9):
         super().__init__(path)
         self.threshold = threshold
@@ -34,28 +36,36 @@ class LearnedAnswers(JsonStore):
                     it["match"] = upgrade_key(it.get("match") or "", q)
 
     # ------------------------------------------------------------------ lookup
-    def get(self, question: str, company: str = "") -> str | None:
-        """Return a saved answer for this/similar question, else None."""
+    def get(self, question: str, company: str = "", exact: bool = False) -> str | None:
+        """Return a saved answer for this/similar question, else None.
+        exact: only for this very question (the employer's name aside)."""
+        found = self.find(question, company, exact)
+        return found["answer"] if found else None
+
+    def find(self, question: str, company: str = "", exact: bool = False) -> dict | None:
+        """Like get(), with when it was saved: {answer, ts}."""
         key = _normkey(question, company)
         if not key:
             return None
         with self._lock:
             self._load()
-            ans = None
+            hit = None
             for it in self._data:                       # exact normalized key
                 if it.get("match") == key:
-                    ans = it.get("answer")
+                    hit = it
                     break
-            if ans is None:                              # fuzzy
+            if hit is None and not exact:                # fuzzy
                 score = 0.0
                 for it in self._data:
                     match = it.get("match", "")
                     r = similarity(key, match, self.threshold)
                     if r > score and same_question(key, match, question, it.get("question", "")):
-                        ans, score = it.get("answer"), r
+                        hit, score = it, r
+        ans = hit.get("answer") if hit else None
         if not ans:
             return None
-        return ans.replace("{company}", company) if company else ans.replace("{company}", "").strip()
+        ans = ans.replace("{company}", company) if company else ans.replace("{company}", "").strip()
+        return {"answer": ans, "ts": hit.get("ts", "")}
 
     def candidates(self, question: str, company: str = "", floor: float = 0.4,
                    limit: int = 5) -> list[dict]:

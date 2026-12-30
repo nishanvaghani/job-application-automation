@@ -34,7 +34,7 @@ def ui(dash):
 def review(dash, page, company):
     dash.engine.review_q.add(company=company, role="r", url=job().url, ats="x", shot="",
                              guesses=[{"question": "q one", "note": "n"}])
-    page.evaluate("showView('review');loadReview()")
+    page.evaluate("showView('needs')")
     page.wait_for_selector(".review-app", state="attached")
 
 
@@ -64,7 +64,7 @@ def test_hostile_text_never_runs(dash, ui):
     e.skip_review.add(HTML)
     e.pending = {"question": HTML, "options": [HTML], "company": HTML, "role": HTML, "ts": time.time()}
     ui.reload()
-    for v in ("dashboard", "find", "review", "blockers", "interviews", "visa", "answers", "history"):
+    for v in ("dashboard", "find", "needs", "interviews", "visa", "answers", "history"):
         ui.evaluate("v=>{try{showView(v)}catch(e){}}", v)
         ui.wait_for_timeout(100)
     ui.evaluate("poll()")
@@ -94,7 +94,7 @@ def test_only_web_links_are_clickable(dash, ui, bad):
 
 # --- API -----------------------------------------------------------------------
 @pytest.mark.parametrize("raw", [b"[]", b'["x"]', b'"s"', b"5", b"null", b"{broken", b"\xff\xfe"])
-@pytest.mark.parametrize("path", ["/api/apply", "/api/retry", "/api/review", "/api/learned", "/api/blockers"])
+@pytest.mark.parametrize("path", ["/api/apply", "/api/retry", "/api/needs-you", "/api/learned"])
 def test_a_body_that_is_not_an_object_gets_400(dash, path, raw):
     assert dash.call(path, raw=raw)[0] == 400
 
@@ -103,7 +103,7 @@ def test_a_body_that_is_not_an_object_gets_400(dash, path, raw):
     ("/api/learned", {"match": 5, "action": "edit"}), ("/api/apply", {"keys": [{}]}), ("/api/apply", {"keys": 5}),
     ("/api/retry", {"urls": 5}), ("/api/retry", {"urls": "https://x"}),
     ("/api/records", {"kind": "visa", "action": "add", "fields": "x"}), ("/api/records", {"kind": []}),
-    ("/api/review", {"action": "resolve_question", "question": 5, "answer": "x"}),
+    ("/api/needs-you", {"action": "answer", "id": 5, "answer": "x"}),
     ("/api/documents", {"kind": "resume", "filename": [], "fields": {}}),
     ("/api/documents", {"kind": "resume", "filename": "a", "fields": "x"})])
 def test_wrong_types_get_400_and_change_nothing(dash, cfg, path, body):

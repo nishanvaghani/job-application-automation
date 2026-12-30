@@ -3,10 +3,11 @@ dry_run because one or more answers weren't confident (a generic cover-letter
 filler, an "Other" dropdown fallback, a widget click that didn't register).
 
 Historically these only lived in screenshots/uncertain/*.txt for manual
-review. This queue surfaces the same events on the dashboard's "Needs Review"
-panel so a guess can be corrected in place — the correction is saved to
+review. This queue surfaces the same events on the dashboard's "Needs You"
+page so a guess can be corrected in place — the correction is saved to
 LearnedAnswers (so the same question is never guessed again) and the held
-application can be resubmitted right there.
+application can be sent right there. An entry stays, guesses and all, until you
+send or dismiss it: src/needs_you.py works out which guesses are answered by now.
 
 One entry per APPLICATION (unlike PendingQuestions, which dedupes globally by
 question) because each entry carries the specific retry `url` for that dry
@@ -24,6 +25,8 @@ from .question_match import normkey as _normkey, same_question, similarity
 
 class ReviewQueue(JsonStore):
     """File-backed, thread-safe queue of applications with guessed answers."""
+    shape = {**dict.fromkeys(("id", "company", "role", "url", "ats", "shot"), str), "ts": (int, float, str),
+             "guesses": [{"question": str, "note": str, "options": [str]}]}
 
     # ------------------------------------------------------------------ mutate
     def add(self, *, company: str, role: str, url: str, ats: str, shot: str,
@@ -36,6 +39,8 @@ class ReviewQueue(JsonStore):
         with self._writing():
             if not self._ready():
                 return False
+            if url:             # the same job held again replaces the older entry
+                self._data = [it for it in self._data if it.get("url") != url]
             # A uuid suffix, not just a millisecond timestamp: several parallel
             # apply workers can flag a guess for the SAME company in the same
             # millisecond, and a collided id silently breaks resolve/retry/
@@ -46,22 +51,6 @@ class ReviewQueue(JsonStore):
                 "shot": shot, "ts": now, "guesses": guesses,
             })
             return self._write()
-
-    def resolve_guess(self, item_id: str, question: str) -> bool:
-        """Drop ONE guessed question off an item (it's been corrected and
-        learned elsewhere). Drops the whole item once every guess on it is
-        resolved. Returns whether the item was found."""
-        with self._writing():
-            if not self._ready():
-                return False
-            for it in self._data:
-                if it.get("id") == item_id:
-                    it["guesses"] = [g for g in it.get("guesses", [])
-                                     if g.get("question") != question]
-                    if not it["guesses"]:
-                        self._data.remove(it)
-                    return self._write()
-            return False
 
     def remove(self, item_id: str) -> bool:
         with self._writing():
@@ -81,7 +70,7 @@ class ReviewQueue(JsonStore):
 
 
 class SkippedQuestions(JsonStore):
-    """Questions you've told the "Needs Review" panel to stop holding for
+    """Questions you've told the "Needs You" panel to stop holding for
     review — the "Always guess this" button. This does NOT save an answer
     anywhere (that's what LearnedAnswers is for, and saving free text there
     means it gets typed verbatim into every future occurrence — not what

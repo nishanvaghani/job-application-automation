@@ -4,10 +4,13 @@ One rule matters here: these files are the user's data. If one can't be read
 (half-written, hand-edited badly, merge markers), it is NOT "empty": keep what
 was loaded before, copy the damaged file aside, and refuse to write until it can
 be read again. Otherwise the next save would replace thousands of answers with one.
+One entry of the wrong shape is only left out: the others keep working, and it stays
+in the file for you to repair.
 """
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
@@ -70,17 +73,36 @@ def replacing(path: Path):
         raise
 
 
+def _fits(value, shape) -> bool:
+    """Has `value` this shape? A type, a tuple of types, [shape] for a list of them, or
+    {field: shape} for a dict, where fields may be missing."""
+    if isinstance(shape, list):
+        return isinstance(value, list) and all(_fits(v, shape[0]) for v in value)
+    if isinstance(shape, dict):
+        return isinstance(value, dict) and all(_fits(value[k], s) for k, s in shape.items() if k in value)
+    if isinstance(value, float) and not math.isfinite(value):      # json reads NaN, browsers don't
+        return False
+    if isinstance(value, str) and not value.isascii():
+        try:
+            value.encode()
+        except UnicodeEncodeError:                                  # half an emoji can't be saved
+            return False
+    return isinstance(value, shape)
+
+
 class JsonStore:
     """Subclasses set `kind` (list or dict) and, for lists, `item` (the element
-    type). They change `self._data` only inside `with self._writing():` and after
+    type) and `shape` (its fields, see _fits()). They change `self._data` only inside `with self._writing():` and after
     `if not self._ready(): return False`, then `return self._write()`."""
     kind: type = list
     item: type = dict
+    shape: dict = {}
 
     def __init__(self, path: Path):
         self.path = Path(path)
         self._lock = threading.Lock()
         self._data = self.kind()
+        self._left_out: list = []           # entries of the wrong shape, as they are in the file
         self._stamp: tuple | None = None
         self._damaged = False
         self._load()
@@ -89,7 +111,7 @@ class JsonStore:
         try:
             st = self.path.stat()
         except FileNotFoundError:
-            self._data, self._stamp, self._damaged = self.kind(), None, False
+            self._data, self._left_out, self._stamp, self._damaged = self.kind(), [], None, False
             return
         except OSError:
             self._damaged = True
@@ -103,6 +125,9 @@ class JsonStore:
             if not isinstance(data, self.kind) or (
                     self.kind is list and not all(isinstance(it, self.item) for it in data)):
                 raise ValueError(f"expected a {self.kind.__name__} of {self.item.__name__}")
+            if not text.strip() and self._last_good():
+                raise ValueError("the file is empty")
+            self._check(data)
         except OSError as exc:              # can't read it right now: try again next time
             self._damaged = True
             print(f"  ⚠ can't read {self.path.name} ({exc}) — not saving to it")
@@ -111,7 +136,18 @@ class JsonStore:
             self._damaged, self._stamp = True, stamp
             self._keep_copy(st.st_mtime_ns, exc)
             return
-        self._data, self._stamp, self._damaged = data, stamp, False
+        bad = [it for it in data if not _fits(it, self.shape)] if self.shape else []
+        if bad:
+            data = [it for it in data if _fits(it, self.shape)]
+            print(f"  ⚠ {self.path.name}: {len(bad)} damaged entr{'y' if len(bad) == 1 else 'ies'} left out. "
+                  "Still in the file, for you to repair.")
+        self._data, self._left_out, self._stamp, self._damaged = data, bad, stamp, False
+
+    def _check(self, data) -> None:
+        """Raise ValueError if the file as a whole is not usable."""
+
+    def _last_good(self):
+        """The contents last saved, for stores that keep a copy."""
 
     def _keep_copy(self, mtime_ns: int, exc: Exception) -> None:
         copy = self.path.with_name(f"{self.path.name}.bak-damaged-{mtime_ns}")
@@ -139,9 +175,11 @@ class JsonStore:
 
     def _write(self) -> bool:
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        data = self._left_out + self._data if self._left_out else self._data
         try:
             with replacing(self.path) as tmp:
-                tmp.write_text(json.dumps(self._data, indent=2, ensure_ascii=False), encoding="utf-8")
+                # Escaped if there are damaged entries: one may hold half an emoji.
+                tmp.write_text(json.dumps(data, indent=2, ensure_ascii=bool(self._left_out)), encoding="utf-8")
         except BaseException:
             self._stamp = None              # memory is ahead of the file: reload it
             raise

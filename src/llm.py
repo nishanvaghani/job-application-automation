@@ -59,6 +59,25 @@ one of the options, verbatim, and nothing else.
 - For yes/no questions, reply with just "Yes" or "No" unless options say otherwise.
 """
 
+# How written answers should read: the humanizer skill (.claude/skills/humanizer) cut
+# down to what a small model can follow. Never sent for choices from a list.
+WRITING_STYLE = """
+WRITING STYLE (the hard rules above always win; never add, drop or soften a fact to fit it):
+- If a yes/no, a number, a date or a few words answer the question, give just that.
+- Otherwise write like a real engineer answering a person: plain words, "I", \
+contractions, sentences of different lengths. Usually 2 to 5 sentences.
+- Start with the answer. No warm-up such as "I'm thrilled", "I'm excited to", \
+"Great question", "As a passionate...".
+- Back a claim with one real detail from the candidate context (a project, tool or \
+result) instead of praise. If there is no such detail, keep it short.
+- No sales talk or stock words: leverage, robust, seamless, cutting-edge, passionate, \
+proven track record, delve, showcase, pivotal, dynamic, fast-paced, synergy, align with.
+- No "not just X, but Y". No lists of three made to sound complete. No dashes joining \
+clauses: use a full stop or a comma.
+- Don't flatter the company or claim to know things about it that you weren't told.
+- Stop when the question is answered. No closing summary, lesson or "I look forward to".
+"""
+
 
 # Unambiguous software-engineering title phrases -> relevant WITHOUT an LLM call.
 SOFTWARE_TITLES = (
@@ -67,7 +86,8 @@ SOFTWARE_TITLES = (
     "web developer", "application developer", "java developer", "java engineer",
     "python developer", "python engineer",
     "systems engineer", "platform engineer", "distributed systems", "cloud engineer",
-    "devops engineer", "site reliability engineer", "sre",
+    "devops", "site reliability", "sre", "data engineer", "cloud developer",
+    "cloud infrastructure engineer", "platform developer",
 )
 # Role words meaning it's NOT a software-engineering job (even if it mentions tech/systems).
 NONSOFTWARE_TITLES = (
@@ -243,7 +263,7 @@ class LLM:
             raw = self._answer_ensemble(q, user)
             out = raw
         else:
-            raw = self._try_models(SYSTEM_PROMPT + self._context_block(), user)
+            raw = self._try_models(self._system_for(q), user)
             out = self._postprocess(raw or "", q)
 
         # 3) Save for future reuse (company templated out) — but ONLY when the
@@ -290,7 +310,7 @@ class LLM:
         candidates: list[tuple[str, str]] = []
         for model in [self.primary, *self.fallbacks]:
             try:
-                out = self._chat(model, SYSTEM_PROMPT + self._context_block(), user)
+                out = self._chat(model, self._system_for(q), user)
                 if out:
                     candidates.append((model, out))
             except Exception as exc:  # noqa: BLE001
@@ -316,6 +336,10 @@ class LLM:
         return self._postprocess(best or candidates[0][1], q)
 
     # --- prompt building ------------------------------------------------------
+    def _system_for(self, q: QuestionContext) -> str:
+        written = q.field_type in ("text", "textarea") and not q.options
+        return SYSTEM_PROMPT + (WRITING_STYLE if written else "") + self._context_block()
+
     def _context_block(self) -> str:
         return f"\n\n=== CANDIDATE CONTEXT ===\n{self._candidate_context}\n"
 

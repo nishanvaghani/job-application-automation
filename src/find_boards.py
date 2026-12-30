@@ -23,6 +23,8 @@ from urllib.parse import quote_plus
 
 import httpx
 
+from .browser import launch
+
 API = "https://boards-api.greenhouse.io/v1/boards/{token}/jobs"
 UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"}
 
@@ -344,13 +346,8 @@ def harvest_commoncrawl_all(limit_per_host: int = 8000) -> dict[str, set[str]]:
 
 def _launch_search_browser(pw, channel: str, headless: bool):
     """Prefer the user's real Chrome (less bot-detected); fall back to Chromium."""
-    if channel:
-        try:
-            return pw.chromium.launch(channel=channel, headless=headless)
-        except Exception:  # noqa: BLE001
-            pass
     try:
-        return pw.chromium.launch(headless=headless)
+        return launch(pw, channel, headless)
     except Exception:  # noqa: BLE001
         return None
 
