@@ -18,10 +18,12 @@ from pathlib import Path
 
 from playwright.sync_api import Page, TimeoutError as PWTimeout, sync_playwright
 
+from .browser import launch
 from .config import Config
 from .discover import Job
 from .email_verify import EmailCodeFetcher
 from .answer_bank import AnswerBank
+from .followups import Above, QUESTIONS_ABOVE_JS, is_followup, pick_above, wants_na
 from .learned import LearnedAnswers
 from .pending import PendingQuestions
 from .uncertain import ReviewQueue, SkippedQuestions
@@ -276,14 +278,7 @@ class GreenhouseApplier:
                                     "— held for review, not auto-submitted)")
 
     def _launch_browser(self, pw):
-        """Prefer the user's real Google Chrome; fall back to bundled Chromium."""
-        channel = self.cfg.browser_channel
-        if channel:
-            try:
-                return pw.chromium.launch(channel=channel, headless=self.cfg.headless)
-            except Exception as exc:  # noqa: BLE001
-                print(f"  ! Chrome ('{channel}') unavailable ({exc}); using bundled Chromium")
-        return pw.chromium.launch(headless=self.cfg.headless)
+        return launch(pw, self.cfg.browser_channel, self.cfg.headless)
 
     def _flag_guess(self, question: str, note: str, learnable: bool = True,
                      options: list[str] | None = None) -> None:
@@ -385,6 +380,8 @@ class GreenhouseApplier:
         held = self._hold_if_guessed(page, shot, job, detail)
         if held:
             return held
+        if self._resume_missing(page):
+            return "error", detail + self.NO_RESUME
         self._tick("submitting…")
         status, note = self._submit(page, job)
         if status == "submitted":
@@ -394,8 +391,11 @@ class GreenhouseApplier:
         # submitted_unconfirmed: the form already reached the ATS, so a second click
         # would duplicate the application.
         if status == "error":
+            lost_resume = self._box_empty(page, "resume", self.cfg.resume_path.name)
+            if self._resume_missing(page):
+                return "error", detail + self.NO_RESUME
             n = self._ensure_standard_fields(page, job)
-            if n:
+            if n or lost_resume:
                 self._check_required_consents(page)
                 page.wait_for_timeout(500)
                 held = self._hold_if_guessed(page, shot, job, detail)
@@ -632,140 +632,269 @@ class GreenhouseApplier:
         return False
 
     # ------------------------------------------------------------------ fields
-    def _upload_resume(self, page: Page) -> None:
+    # Every file box on the page with a score for "is this the resume / the cover
+    # letter box?", and what state it is in. Greenhouse's boxes are only named by
+    # their id ("cover_letter"), hence the [\\s_-] in the pattern.
+    _FILE_BOXES_JS = """(kind) => {
+        const COVER = /cover[\\s_-]*letter|covering letter|motivation(al)? letter/i;
+        const RESUME = /resume|résumé|\\bcv\\b|curriculum/i;
+        return [...document.querySelectorAll("input[type='file']")].map((el, i) => {
+            const label = el.id
+                ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
+            const txt = [
+                el.id, el.name, el.accept, el.getAttribute('aria-label'),
+                label?.innerText,
+                el.closest('label')?.innerText,
+                el.closest('div, section, fieldset, li')?.innerText,
+            ].filter(Boolean).join(' ').replace(/\\s+/g, ' ');
+            let score = 0;
+            if (kind === 'resume') {
+                if (RESUME.test(txt) || /cv/i.test(txt)) score += 100;
+                if (COVER.test(txt) || /transcript|portfolio|writing sample/i.test(txt)) score -= 80;
+                if (/pdf|doc|docx/i.test(txt)) score += 5;
+            } else {
+                if (COVER.test(txt)) score += 100;
+                else if (/\\bcover\\b/i.test(txt)) score += 40;
+                if (RESUME.test(txt) || /transcript|portfolio/i.test(txt)) score -= 80;
+            }
+            const uploader = el.closest('.file-upload');
+            return { i, score, id: el.id, files: el.files.length, required: el.required,
+                     scripted: Object.keys(el).some(k => k.startsWith('__react')),
+                     // Greenhouse's own box swaps the input for the file's name
+                     uploader: !!uploader, shown: (uploader?.innerText || '').toLowerCase() };
+        }).sort((a, b) => b.score - a.score);
+    }"""
+
+    def _file_box(self, page: Page, kind: str) -> dict | None:
+        """The page's empty-or-filled box for `kind` ("resume" / "cover"), if any."""
+        try:
+            boxes = page.evaluate(self._FILE_BOXES_JS, kind)
+        except Exception:  # noqa: BLE001
+            return None
+        if not boxes:
+            return None
+        top = boxes[0]
+        if kind == "cover":      # STRICT: only a box that is clearly the cover letter's
+            return top if top["score"] >= 60 else None
+        return top if len(boxes) == 1 and top["score"] > -50 or top["score"] >= 20 else None
+
+    def _await_upload_ready(self, page: Page, timeout_s: float = 10) -> None:
+        """A server-rendered form shows its file boxes before its scripts listen to
+        them, and Greenhouse's ignores files until it has fetched its upload
+        permission ("presigned_fields"). A file chosen in that gap is silently lost."""
+        deadline = time.time() + timeout_s
+        while time.time() < deadline:
+            try:
+                if page.evaluate("""() => {
+                    if (!(window.__remixContext || window.__reactRouterContext
+                          || window.__NEXT_DATA__)) return true;
+                    const el = document.querySelector("input[type='file']");
+                    if (!el) return true;
+                    if (!Object.keys(el).some(k => k.startsWith('__react'))) return false;
+                    if (!el.closest('.file-upload')) return true;
+                    return performance.getEntriesByType('resource').some(r =>
+                        r.name.includes('presigned_fields') && r.responseEnd > 0
+                        && performance.now() - r.responseEnd > 300);
+                }"""):
+                    return
+            except Exception:  # noqa: BLE001 — page still navigating
+                pass
+            page.wait_for_timeout(100)
+
+    def _attach_file(self, page: Page, kind: str, path: Path) -> bool:
+        """Put `path` in the `kind` box and check that the form took it, trying up to
+        3 times. False when there is no such box or it certainly stayed empty."""
+        self._await_upload_ready(page)
+        for attempt in range(3):
+            box = self._file_box(page, kind)
+            if box is None:
+                return attempt > 0      # the form swapped the box for the file
+            try:
+                target = page.locator("input[type='file']").nth(box["i"]).element_handle(
+                    timeout=3000)
+                if target.get_attribute("id") != (box["id"] or None):
+                    continue        # the form was redrawn meanwhile: look again
+                # A lost file is still in the box, and choosing it again is no change
+                # to the form's scripts. Make them look at it. Never clear the box:
+                # that jams Greenhouse's uploader.
+                if not (box["files"] and target.evaluate("""el => {
+                    if (!el._valueTracker) return false;
+                    el._valueTracker.setValue('');
+                    el.dispatchEvent(new Event('change', { bubbles: true }));
+                    return true;
+                }""")):
+                    target.set_input_files(str(path))
+            except Exception:  # noqa: BLE001
+                if attempt == 2:
+                    return False
+                page.wait_for_timeout(500)
+                continue
+            if self._wait_attached(page, kind, path.name):
+                return True
+        return not self._box_empty(page, kind, path.name)
+
+    def _wait_attached(self, page: Page, kind: str, filename: str) -> bool:
+        """True once the form shows the file, or has taken the box away and had time
+        to upload it. False if the box is still there and shows no sign of it."""
+        start = time.time()
+        while time.time() - start < 12:
+            body, box = self._body(page), self._file_box(page, kind)
+            if box and box["uploader"]:
+                took = self._shows(box["shown"], filename)
+            else:
+                took = self._shows(body, filename) or (kind == "resume" and (
+                    "autofill completed" in body or "review the information we filled" in body))
+            if took:
+                page.wait_for_timeout(800)
+                return True
+            # Still offering to attach a file after 4s: the file was lost.
+            if box and time.time() - start > 4 and (box["uploader"] or box["scripted"]
+                                                    or not box["files"]):
+                return False
+            page.wait_for_timeout(500)
+        # Some boards never show the filename; the input itself may hold the file.
+        return True
+
+    def _box_empty(self, page: Page, kind: str, filename: str) -> bool:
+        """True only when the form certainly has no file in its `kind` box."""
+        box = self._file_box(page, kind)
+        if box is None:
+            return False
+        if box["uploader"]:
+            return not self._shows(box["shown"], filename)
+        # Some forms empty the input once they have the file, and show its name.
+        return box["required"] and not box["files"] and not self._shows(
+            self._body(page), filename)
+
+    @staticmethod
+    def _shows(text: str, filename: str) -> bool:
+        """Does the form's text name this file? A file called just "resume" can't be
+        told from the box's own label without its ending."""
+        name, text = filename.lower(), text.lower()
+        stem = Path(name).stem
+        plain = re.fullmatch(r"(my)?[\s_-]*(resume|cv|cover[\s_-]*letter)", stem)
+        return name in text or (not plain and stem in text)
+
+    def _body(self, page: Page) -> str:
+        try:
+            return _norm(page.locator("body").inner_text(timeout=1500))
+        except Exception:  # noqa: BLE001
+            return ""
+
+    def _upload_resume(self, page: Page) -> bool:
+        """Attach the resume. False when it could not be attached."""
         resume = self.cfg.resume_path
         if not resume.exists():
-            return
-        uploaded = False
-        try:
-            candidates = page.evaluate(
-                """() => [...document.querySelectorAll("input[type='file']")]
-                    .map((el, i) => {
-                        const label = el.id
-                            ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
-                        const txt = [
-                            el.id, el.name, el.accept, el.getAttribute('aria-label'),
-                            label?.innerText,
-                            el.closest('label')?.innerText,
-                            el.closest('div, section, fieldset, li')?.innerText,
-                        ].filter(Boolean).join(' ').replace(/\\s+/g, ' ');
-                        let score = 0;
-                        if (/resume|résumé|cv|curriculum/i.test(txt)) score += 100;
-                        if (/cover letter|transcript|portfolio|writing sample/i.test(txt)) score -= 80;
-                        if (/pdf|doc|docx/i.test(txt)) score += 5;
-                        return { i, score, txt };
-                    })
-                    .sort((a, b) => b.score - a.score)"""
-            )
-        except Exception:  # noqa: BLE001
-            candidates = []
-
-        for item in candidates:
-            if candidates and len(candidates) > 1 and item.get("score", 0) < 20:
-                continue
+            return False
+        if self._attach_file(page, "resume", resume):
+            return True
+        for sel in (
+            "text=/^(Upload file|Attach|Attach Resume|Upload Resume|Choose file)$/i",
+            "button:has-text('Upload file')",
+            "button:has-text('Attach')",
+            "a:has-text('Attach')",
+        ):
+            loc = page.locator(sel).first
             try:
-                page.locator("input[type='file']").nth(item["i"]).set_input_files(str(resume))
-                uploaded = True
-                break
+                if not loc.count() or not loc.is_visible():
+                    continue
+                with page.expect_file_chooser(timeout=3000) as chooser:
+                    loc.click(timeout=3000)
+                chooser.value.set_files(str(resume))
             except Exception:  # noqa: BLE001
                 continue
+            if self._wait_attached(page, "resume", resume.name):
+                return True
+            break
+        print("  ! resume upload failed: the form did not take the file")
+        return False
 
-        if not uploaded:
-            for sel in (
-                "text=/^(Upload file|Attach|Attach Resume|Upload Resume|Choose file)$/i",
-                "button:has-text('Upload file')",
-                "button:has-text('Attach')",
-                "a:has-text('Attach')",
-            ):
-                loc = page.locator(sel).first
-                try:
-                    if not loc.count() or not loc.is_visible():
-                        continue
-                    with page.expect_file_chooser(timeout=3000) as chooser:
-                        loc.click(timeout=3000)
-                    chooser.value.set_files(str(resume))
-                    uploaded = True
-                    break
-                except Exception:  # noqa: BLE001
-                    continue
+    def _resume_missing(self, page: Page) -> bool:
+        """Call right before EVERY Submit click: True when the form still has no
+        resume, even after attaching it again. Such a form must not be sent."""
+        name = self.cfg.resume_path.name
+        if not self._box_empty(page, "resume", name):
+            return False
+        self._tick("the form has no resume — attaching it again…")
+        self._upload_resume(page)
+        return self._box_empty(page, "resume", name)
 
-        if uploaded:
-            self._wait_resume_attached(page, resume.name)
-        else:
-            print("  ! resume upload failed: no usable resume upload control found")
+    NO_RESUME = " (the resume could not be attached — NOT submitted)"
 
     def _upload_cover_letter(self, page: Page) -> None:
         """Upload the cover letter ONLY to a file field that clearly belongs to a
         cover letter — never the resume field. No-op when the form has no such field
         or no cover_letter_path is configured."""
         cover = self.cfg.cover_letter_path
-        if not cover or not cover.exists():
+        if not cover or not cover.exists() or self._file_box(page, "cover") is None:
             return
-        try:
-            candidates = page.evaluate(
-                """() => [...document.querySelectorAll("input[type='file']")]
-                    .map((el, i) => {
-                        const label = el.id
-                            ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
-                        const txt = [
-                            el.id, el.name, el.accept, el.getAttribute('aria-label'),
-                            label?.innerText,
-                            el.closest('label')?.innerText,
-                            el.closest('div, section, fieldset, li')?.innerText,
-                        ].filter(Boolean).join(' ').replace(/\\s+/g, ' ');
-                        let score = 0;
-                        if (/cover\\s*letter|covering letter|motivation(al)? letter/i.test(txt)) score += 100;
-                        else if (/\\bcover\\b/i.test(txt)) score += 40;
-                        // Steer away from the resume / other-document fields.
-                        if (/resume|résumé|\\bcv\\b|curriculum|transcript|portfolio/i.test(txt)) score -= 80;
-                        return { i, score, txt };
-                    })
-                    .sort((a, b) => b.score - a.score)"""
-            )
-        except Exception:  # noqa: BLE001
-            candidates = []
-        # STRICT: only attach when a field is clearly a cover-letter field. If none
-        # qualifies we skip silently (most forms have no cover-letter upload).
-        top = candidates[0] if candidates else None
-        if not top or top.get("score", 0) < 60:
-            return
-        try:
-            page.locator("input[type='file']").nth(top["i"]).set_input_files(str(cover))
+        if self._attach_file(page, "cover", cover):
             print(f"  ✓ cover letter uploaded ({cover.name})")
-            self._wait_resume_attached(page, cover.name)
-        except Exception:  # noqa: BLE001
+        else:
             print("  ! cover-letter upload failed on the matched field")
 
-    def _wait_resume_attached(self, page: Page, filename: str, timeout_s: int = 12) -> None:
-        """Wait until the uploader shows the attached filename or parsing settles."""
-        stem = Path(filename).stem.lower()
-        deadline = time.time() + timeout_s
-        while time.time() < deadline:
-            try:
-                body = _norm(page.locator("body").inner_text(timeout=1500))
-            except Exception:  # noqa: BLE001
-                body = ""
-            if stem and stem in body:
-                page.wait_for_timeout(800)
-                return
-            if "autofill completed" in body or "review the information we filled" in body:
-                page.wait_for_timeout(800)
-                return
-            page.wait_for_timeout(500)
-        # Keep going: some boards hide the filename after upload, but the file
-        # input may still be populated. The submit-time validation will catch it.
+    # Which questions a filling pass handles: False = all but follow-ups ("If yes,
+    # please explain"), True = only those, None = both (the re-checks before Submit).
+    _followups_only: bool | None = None
+    _saw_followup = False
+    _above: Above | None = None       # what the current follow-up refers to
+    _above_wanted = False             # …and it has to be filled in
+
+    def _in_two_passes(self, fill) -> tuple[int, int]:
+        """Run `fill` for the ordinary questions, then for the follow-ups: a form is
+        filled by kind of field, so the answer above may not be in yet the first time."""
+        self._saw_followup = False
+        try:
+            self._followups_only = False
+            filled, asked = fill()
+            if self._saw_followup:
+                self._followups_only = True
+                more, more_asked = fill()
+                filled, asked = filled + more, asked + more_asked
+        finally:
+            self._followups_only = None
+        return filled, asked
+
+    def _leave_for_now(self, handle, label: str) -> bool:
+        """Call for every field once its label is known. True = don't touch it: it
+        belongs to the other pass, or it's an optional follow-up that doesn't apply.
+        For a follow-up it also looks up the question above, for _resolve."""
+        self._above, self._above_wanted = None, False
+        followup = is_followup(label)
+        self._saw_followup = self._saw_followup or followup
+        if self._followups_only is not None and followup != self._followups_only:
+            return True
+        if not followup:
+            return False
+        try:
+            found = handle.evaluate(QUESTIONS_ABOVE_JS)
+        except Exception:  # noqa: BLE001
+            found = {"previous": [], "required": False}
+        previous = [{**q, "question": _clean_label(q["question"])} for q in found["previous"]]
+        self._above = pick_above(label, previous)
+        if self._above.applies is False:
+            if not (found["required"] or wants_na(label)):
+                return True
+            self._above_wanted = True
+        elif self._above.applies:
+            self._above_wanted = True
+        return False
 
     def _fill_fields(self, page: Page, job: Job) -> tuple[int, int]:
+        return self._in_two_passes(lambda: self._fill_fields_once(page, job))
+
+    def _fill_fields_once(self, page: Page, job: Job) -> tuple[int, int]:
         filled = asked = 0
 
         # Structured Employment + Education sections (résumé-driven) FIRST, so the
         # generic loops below see them already filled and don't garble them.
-        filled += self._fill_work_history(page, job)
+        if not self._followups_only:
+            filled += self._fill_work_history(page, job)
 
         # Native selects.
         for sel in page.locator("select").all():
             label = self._label_for(page, sel)
-            if not label:
+            if not label or self._leave_for_now(sel, label):
                 continue
             options = [o.strip() for o in sel.locator("option").all_inner_texts() if o.strip()]
             options = [o for o in options if _norm(o) not in ("", "select...", "select")]
@@ -785,7 +914,7 @@ class GreenhouseApplier:
             if inp.evaluate("e => !!e.closest('.select__control')"):
                 continue  # react-select's internal search input — handled separately
             label = self._label_for(page, inp)
-            if not label or self._already_filled(inp):
+            if not label or self._already_filled(inp) or self._leave_for_now(inp, label):
                 continue
             # "Start/End date year" (Employment/Education history) is owned
             # entirely by _fill_work_history, which already ran — it fills
@@ -803,8 +932,9 @@ class GreenhouseApplier:
                     "e => e.type === 'search' || /search/i.test(e.name || '')"):
                 continue
             ftype = "textarea" if (inp.evaluate("e => e.tagName") == "TEXTAREA") else "text"
-            std = self._standard_value(label)
-            prof = self._from_profile(label)
+            # A follow-up's own words ("…your previous employer?") are not the question.
+            std = None if self._above else self._standard_value(label)
+            prof = "" if self._above else self._from_profile(label)
             mapped = std is not None or bool(prof)
             if mapped:
                 value = (std if std is not None else prof) or ""
@@ -813,7 +943,7 @@ class GreenhouseApplier:
             else:
                 # Unmapped: only spend an LLM answer on REQUIRED fields or essay textareas.
                 # Never invent data for optional fields (Twitter, "Other Links", pronunciation…).
-                required = inp.evaluate(
+                required = self._above_wanted or inp.evaluate(
                     "e => e.required || e.getAttribute('aria-required')==='true'"
                 )
                 if not required and ftype != "textarea":
@@ -948,7 +1078,7 @@ class GreenhouseApplier:
                     return '';
                 }"""
             ) or "")
-            if not label:
+            if not label or self._leave_for_now(radio, label):
                 continue
             options = []
             for r in group.all():
@@ -1025,6 +1155,8 @@ class GreenhouseApplier:
         for q, opts in groups.items():
             if len(opts) < 2 or any(b["checked"] for b in opts):
                 continue  # not a survey group, or already answered
+            if self._leave_for_now(page.locator("input[type='checkbox']").nth(opts[0]["i"]), q):
+                continue
             labels = [b["opt"] for b in opts]
             raw = self._raw_answer(q, "select", labels, job)
             if not raw:
@@ -1147,6 +1279,9 @@ class GreenhouseApplier:
                 # for). A spare blank "Add another" slot is likewise already
                 # correctly left untouched by _fill_work_history.
                 if _is_history_date_subfield(label):
+                    continue
+                if self._leave_for_now(ctrl, label):
+                    remaining -= 1
                     continue
                 try:
                     ctrl.click(timeout=4000)
@@ -1760,7 +1895,7 @@ class GreenhouseApplier:
         everywhere) so LeverApplier/AshbyApplier keep working unchanged; they
         subclass GreenhouseApplier purely to reuse this answer-resolution chain."""
         company = job.company_name or job.company
-        return self._qa.raw_answer(label, ftype, options, company, self._role(job))
+        return self._qa.raw_answer(label, ftype, options, company, self._role(job), self._above)
 
     @staticmethod
     def _role(job: Job) -> str:
@@ -1769,7 +1904,7 @@ class GreenhouseApplier:
 
     def _resolve(self, label: str, ftype: str, options, job: Job) -> str:
         company = job.company_name or job.company
-        return self._qa.resolve(label, ftype, options, company, self._role(job))
+        return self._qa.resolve(label, ftype, options, company, self._role(job), self._above)
 
     def _standard_value(self, label: str) -> str | None:
         return self._qa.standard_value(label)
@@ -1863,6 +1998,8 @@ class GreenhouseApplier:
                 return "submitted", ""
             return "error", " (no submit button found)"
         clicked_at = datetime.now(timezone.utc)
+        # A job ad may use those words too: only an error that is NEW counts.
+        said_before = self._says_resume_required(page)
         if not self._click_submit(page, btn):
             if self._confirmed_now(page):
                 return "submitted", ""
@@ -1877,11 +2014,20 @@ class GreenhouseApplier:
                 return self._pass_verification(page, clicked_at, job)
             if self._confirmed_now(page):
                 return "submitted", ""
+            if not said_before and self._says_resume_required(page):
+                self._submit_clicked = False
+                return "error", " (the form refused: it had no resume)"
         # Submit WAS clicked but neither a confirmation nor the code gate appeared in
         # 75s — it may well have gone through. Terminal (not retryable) so the next run
         # won't re-click Submit and file a duplicate.
         return "submitted_unconfirmed", (" (submit clicked; no confirmation seen in 75s "
                                          "— likely submitted, not retried to avoid a duplicate)")
+
+    def _says_resume_required(self, page: Page) -> bool:
+        """The form shows its "Resume/CV is required" error, and no resume."""
+        body = self._body(page)
+        return (not self._shows(body, self.cfg.resume_path.name)
+                and bool(re.search(r"(resume|résumé|cv)\W{0,3}is required", body)))
 
     def _pass_verification(self, page: Page, clicked_at: datetime,
                            job: Job) -> tuple[str, str]:

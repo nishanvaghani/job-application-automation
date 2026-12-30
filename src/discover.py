@@ -164,6 +164,49 @@ def _load_us_cities() -> frozenset:
 
 _US_CITIES = _load_us_cities()
 
+# --- "is this job clearly outside the US?" (stricter to say yes than _location_ok
+# is to say no: a place nobody recognises, "HQ" or "Woburn MA", is NOT foreign) ---
+_NAMES_US_RE = re.compile(r"\b(?:u\.?s\.?a?|united states|north america|nationwide)(?![a-z])")
+_US_STATE_RE = re.compile(r"\b(?:" + "|".join(_US_STATES) + r")\b")
+# Large US cities that say "US" even beside a foreign one ("Bengaluru / San Francisco").
+_BIG_US_CITY_RE = re.compile(
+    r"\b(?:san francisco|new york|nyc|los angeles|chicago|seattle|austin|boston|denver|atlanta|miami|"
+    r"dallas|houston|philadelphia|san diego|nashville|phoenix|minneapolis|detroit|raleigh|pittsburgh|"
+    r"palo alto|mountain view|menlo park|bay area)\b")
+_FOREIGN_NAMES = {re.sub(r"[^\w. ]", "", f).strip() for f in _FOREIGN} | {
+    "ukraine", "kyiv", "serbia", "belgrade", "bulgaria", "sofia", "croatia", "zagreb", "slovakia",
+    "slovenia", "lithuania", "vilnius", "latvia", "riga", "luxembourg", "iceland", "cyprus", "malta",
+    "morocco", "tunisia", "ghana", "ecuador", "uruguay", "guatemala", "armenia", "kazakhstan", "nepal",
+    "new delhi", "mississauga", "british columbia", "alberta", "saskatchewan", "manitoba", "nova scotia"}
+_FOREIGN_RE = re.compile(r"(?<![a-z])(?:" + "|".join(
+    re.escape(f) for f in sorted(_FOREIGN_NAMES, key=len, reverse=True)) + r")(?![a-z])")
+_FOREIGN_CODE_RE = re.compile(r",\s*(?:on|bc|ab|qc|nz|uk)\b")      # Canadian provinces etc.: not US state codes
+# Country codes that are also state codes: "Bengaluru, IN" is India, not Indiana.
+_CODE_CLASH_RE = re.compile(
+    r"\b(?:bengaluru|bangalore|mumbai|delhi|hyderabad|pune|chennai|gurgaon|gurugram|noida|kolkata|ahmedabad)\b.*,\s*in\b"
+    r"|\b(?:toronto|montreal|calgary|edmonton|winnipeg|mississauga|vancouver)\b.*,\s*ca\b"
+    r"|\b(?:berlin|munich|münchen|frankfurt|hamburg)\b.*,\s*de\b|\b(?:tel aviv|jerusalem)\b.*,\s*il\b"
+    r"|\bbogot[aá]\b.*,\s*co\b|\bbuenos aires\b.*,\s*ar\b|\bjakarta\b.*,\s*id\b")
+
+
+def names_us(loc: str) -> bool:
+    """The location says it includes the US: by name, a state, ", ST" or a large city."""
+    l = (loc or "").lower()
+    if _NAMES_US_RE.search(l) or _BIG_US_CITY_RE.search(l):
+        return True
+    if "tbilisi" in l or _CODE_CLASH_RE.search(l):
+        return False
+    return bool(_US_STATE_RE.search(l.replace("baja california", "")) or _US_ABBR_RE.search(l))
+
+
+def clearly_foreign(loc: str) -> bool:
+    """The location names a place outside the US and nothing in the US."""
+    l = (loc or "").lower()
+    # "Perth Amboy" and "Indian Wells" are US towns, though "Perth" alone is not.
+    named = ",".join(p for p in re.split(r"[,;/|()]", l)
+                     if p.strip() in _FOREIGN_NAMES or p.strip() not in _US_CITIES)
+    return bool(_FOREIGN_RE.search(named) or _FOREIGN_CODE_RE.search(l)) and not names_us(l)
+
 
 def _us_city_only(l: str) -> bool:
     """A comma/slash part of the location is a known US city, so a US 'Dallas' /

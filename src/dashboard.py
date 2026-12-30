@@ -41,7 +41,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from .discover import age_hours, discover_all
+from .discover import age_hours, clearly_foreign, discover_all
 from .learned import LearnedAnswers
 from .answer_bank import AnswerBank
 from .documents import DocumentRegistry
@@ -76,6 +76,7 @@ STATUS_META = {
     "captcha_blocked": ("Captcha", "warn"),
     "skipped_captcha": ("Skipped: captcha", "muted"), "skipped_no_form": ("Skipped: no form", "muted"),
     "skipped_unavailable": ("Skipped: gone", "muted"), "skipped_irrelevant": ("Skipped: off-target", "muted"),
+    "skipped_location": ("Skipped: outside US", "muted"),
     "skipped_duplicate": ("Duplicate", "muted"),
     "skipped_cooldown": ("Cooldown", "muted"),
     "error": ("Error", "err"),
@@ -554,7 +555,7 @@ class Engine:
         # re-submitted. verify_* mean the form was already sent (the code gate showed).
         DONE = ("submitted", "submitted_unconfirmed", "verify_timeout", "verify_needed")
         SKIP = ("skipped_no_form", "skipped_unavailable", "skipped_irrelevant",
-                "skipped_captcha", "skipped_duplicate")   # not cooldown: applied_roles hides it while it lasts
+                "skipped_captcha", "skipped_duplicate", "skipped_location")   # not cooldown: applied_roles hides it while it lasts
         for j in cache:
             st = self.status.get(j.key, {}).get("state")   # this session's queue state
             prev = prev_status.get(j.key)
@@ -819,6 +820,14 @@ class Engine:
                     with self._db_lock:
                         self._tracker.record(job, "skipped_cooldown",
                                              "cooldown: role applied within the dedup window")
+                    continue
+                # The search page may not have shown the real location; the job does.
+                if (job.key not in self._manual and self.cfg.discovery("locations")
+                        and clearly_foreign(job.location)):
+                    why = f"outside the US: {job.location}"
+                    with self._db_lock:
+                        self._tracker.record(job, "skipped_location", why)
+                    self._set(job.key, "skipped_location", why, job)
                     continue
                 self._set(job.key, "applying", f"opening Chrome… ({mode})", job)
                 try:
@@ -2572,6 +2581,7 @@ function badge(s){let c=BCLS[s]||(s&&s.indexOf('skip')==0?'muted':'info');return
 const STATE_LABEL={queued:'Queued',applying:'Applying…',submitted:'Submitted',submitted_unconfirmed:'Submitted?',
   dry_run:'Dry run',verify_needed:'Needs code',verify_timeout:'Code timeout',captcha_blocked:'Captcha',error:'Error',
   skipped_captcha:'Skipped: captcha',skipped_no_form:'Skipped: no form',skipped_unavailable:'Skipped: gone',
+  skipped_location:'Skipped: outside US',
   skipped_irrelevant:'Skipped: off-target',skipped_duplicate:'Duplicate',skipped_cooldown:'Cooldown'};
 function fmtAgo(ts){
   if(!ts)return '';

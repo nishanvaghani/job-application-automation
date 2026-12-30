@@ -23,6 +23,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta
 
+from .followups import Above, is_followup, na_option, question_with_above
 from .llm import LLM, QuestionContext
 from .semantic_match_log import SemanticMatchLog
 
@@ -1009,10 +1010,50 @@ class QuestionAnswerer:
                 return opt_norm[_norm(ts)]
         return None
 
-    def raw_answer(self, label: str, ftype: str, options, company: str, job_title: str) -> str:
+    def _followup_answer(self, label: str, ftype: str, options, company: str,
+                         job_title: str, above: Above) -> str:
+        """Answer a question that only makes sense with the one above it ("If yes,
+        please explain"). Everything — the AI, you, the saved answer — gets both
+        questions, and an answer is reused only for the very same pair."""
+        if above.applies is False:
+            na = na_option(options) if options else "N/A"
+            if na:
+                return na
+        both = question_with_above(label, above)
+        if above.question:      # without it we'd be saving an answer to half a question
+            saved = self.learned.get(both, company, exact=True)
+            if saved:
+                return saved
+        out = self.llm.answer(QuestionContext(
+            question=both, field_type=ftype, options=options, company=company,
+            job_title=job_title, cacheable=False))
+        if out and getattr(self.llm, "last_source", "") == "model":
+            self.record_qa(both, ftype, out, company, cache=bool(above.question))
+            return out
+        if self.ask_fn is not None:
+            try:
+                ans = (self.ask_fn(both, options, company, job_title) or "").strip()
+            except Exception:  # noqa: BLE001
+                ans = ""
+            if ans:
+                if above.question and not _is_literal_date(ans):
+                    self.learned.save(both, ans, company)
+                self.pending.remove_for(both, company)
+                return ans
+        if not self.skip_review.is_skipped(both):
+            self.pending.add(both, options, company, job_title, ftype)
+        self._flag_guess(both, f"{both} (no known answer — safe-default guess)",
+                         learnable=bool(above.question), options=options)
+        return out if options else ""
+
+    def raw_answer(self, label: str, ftype: str, options, company: str, job_title: str,
+                   above: Above | None = None) -> str:
         """The answer BEFORE snapping: standard -> common -> custom -> learned ->
         LLM -> ASK the user (and save). Returns "" only if all of those fail.
         Every resolved screening answer is recorded for reuse via record_qa."""
+        # `above`: the question before this one on the form, for a follow-up to it.
+        if above is not None and is_followup(label):
+            return self._followup_answer(label, ftype, options, company, job_title, above)
         # "Employed with / employee of / affiliate of <applying company>?" → No
         # (you don't apply to your current employer). Runs first so it beats the general
         # "currently employed?" → Yes rule.
@@ -1179,8 +1220,15 @@ class QuestionAnswerer:
                          learnable=not why_company, options=options)
         return out
 
-    def resolve(self, label: str, ftype: str, options, company: str, job_title: str) -> str:
-        val = self.raw_answer(label, ftype, options, company, job_title)
+    def resolve(self, label: str, ftype: str, options, company: str, job_title: str,
+                above: Above | None = None) -> str:
+        val = self.raw_answer(label, ftype, options, company, job_title, above)
+        if above is not None and is_followup(label):
+            if not options or not val:
+                return val
+            confident = self.snap_to_option_confident(val, options)
+            return confident if confident is not None else self.safe_default(
+                options, val, question_with_above(label, above))
         if not options:
             return val
         confident = self.snap_to_option_confident(val, options)

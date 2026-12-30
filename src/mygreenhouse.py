@@ -20,12 +20,25 @@ import re
 from datetime import datetime, timezone
 from urllib.parse import quote_plus
 
+from .discover import _location_ok, clearly_foreign, names_us
+
 BASE = "https://my.greenhouse.io"
 
 # Public Greenhouse job-board posting URLs the applier can apply to directly.
 _BOARD_RE = re.compile(r"(?:job-)?boards\.greenhouse\.io/[a-z0-9_.-]+/jobs/\d+", re.I)
 # Internal MyGreenhouse job pages (resolved one level to find the board URL).
 _INTERNAL_RE = re.compile(r"my\.greenhouse\.io/(?:jobs|postings)/[\w-]+", re.I)
+
+
+def outside_us(tags: list[str], allow: list[str]) -> bool:
+    """A search result's tags (places, and words like "Hybrid") show no US place.
+    ANY US place keeps the job. A bare city or country counts too: "Bengaluru" has
+    no comma and used to slip through. Tags naming no place never drop a job."""
+    if any(names_us(t) for t in tags):
+        return False
+    places = [t for t in tags if "," in t]
+    return any(clearly_foreign(t) for t in tags) or (
+        bool(places) and not any(_location_ok(t, allow) for t in places))
 
 
 class MyGreenhouse:
@@ -385,7 +398,6 @@ class MyGreenhouse:
                 return out;
             }""")
 
-        from .discover import _location_ok
         title_kw = [str(k).lower() for k in (self.cfg.discovery("title_keywords", []) or [])]
         title_excl = [str(x).lower() for x in (self.cfg.discovery("title_excludes", []) or [])]
         allow = [str(a).lower() for a in (self.cfg.discovery("locations", []) or [])]
@@ -430,12 +442,8 @@ class MyGreenhouse:
                 if title_kw and not (any(k in title for k in title_kw) or "software" in title):
                     skip_fin += 1; continue
                 tags = c.get("tags") or []
-                # Explicit place tags ("City, ST" / "City, Country") decide US-or-not.
-                # If multiple, ANY US place keeps it. Remote/work-type-only
-                # tags (no comma) don't veto — kept for the apply step.
-                place_tags = [t for t in tags if "," in t]
-                if place_tags and not any(_location_ok(t, allow) for t in place_tags):
-                    skip_loc += 1; continue   # has explicit location(s), none in the US
+                if outside_us(tags, allow):
+                    skip_loc += 1; continue
                 url = f"https://job-boards.greenhouse.io/{m.group(1)}/jobs/{m.group(2)}"
                 if url not in seen:
                     seen.add(url); urls.append(url)

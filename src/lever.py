@@ -55,6 +55,8 @@ class LeverApplier(GreenhouseApplier):
 
         if not self._auto_submit():
             return "dry_run", detail + " (auto_submit off)"
+        if self._resume_missing(page):
+            return "error", detail + self.NO_RESUME
         self._tick("submitting…")
         result = self._submit_lever(page)
         if result == "submitted":
@@ -71,6 +73,9 @@ class LeverApplier(GreenhouseApplier):
 
     # ------------------------------------------------------------------ fields
     def _fill_lever(self, page: Page, job: Job) -> tuple[int, int]:
+        return self._in_two_passes(lambda: self._fill_lever_once(page, job))
+
+    def _fill_lever_once(self, page: Page, job: Job) -> tuple[int, int]:
         filled = asked = 0
 
         # Standard fields by Lever's stable `name` attributes.
@@ -89,7 +94,7 @@ class LeverApplier(GreenhouseApplier):
             if val and self._set_text(page, sel, val):
                 filled += 1
         # Location is a type-ahead; type then accept the first suggestion.
-        if self._fill_location(page, self.profile.get("location_city", "")):
+        if not self._followups_only and self._fill_location(page, self.profile.get("location_city", "")):
             filled += 1
 
         # Native <select> custom questions.
@@ -97,7 +102,7 @@ class LeverApplier(GreenhouseApplier):
             if not self._is_visible(sel):
                 continue
             label = self._label_for(page, sel)
-            if not label:
+            if not label or self._leave_for_now(sel, label):
                 continue
             opts = [o.strip() for o in sel.locator("option").all_inner_texts() if o.strip()]
             opts = [o for o in opts if _norm(o) not in ("", "select...", "select an option")]
@@ -114,11 +119,11 @@ class LeverApplier(GreenhouseApplier):
             if nm and ("urls[" in nm or nm in ("name", "phone", "org", "location")):
                 continue
             label = self._label_for(page, inp)
-            if not label or "search" in _norm(label):
+            if not label or "search" in _norm(label) or self._leave_for_now(inp, label):
                 continue
             ftype = "textarea" if inp.evaluate("e=>e.tagName") == "TEXTAREA" else "text"
-            known = self._known(label)
-            required = inp.evaluate("e=>e.required||e.getAttribute('aria-required')==='true'")
+            known = not self._above and self._known(label)
+            required = self._above_wanted or inp.evaluate("e=>e.required||e.getAttribute('aria-required')==='true'")
             if not known and not required and ftype != "textarea":
                 continue
             val = self._resolve(label, ftype, None, job)

@@ -34,8 +34,9 @@ class LearnedAnswers(JsonStore):
                     it["match"] = upgrade_key(it.get("match") or "", q)
 
     # ------------------------------------------------------------------ lookup
-    def get(self, question: str, company: str = "") -> str | None:
-        """Return a saved answer for this/similar question, else None."""
+    def get(self, question: str, company: str = "", exact: bool = False) -> str | None:
+        """Return a saved answer for this/similar question, else None.
+        exact: only for this very question (the employer's name aside)."""
         key = _normkey(question, company)
         if not key:
             return None
@@ -46,7 +47,7 @@ class LearnedAnswers(JsonStore):
                 if it.get("match") == key:
                     ans = it.get("answer")
                     break
-            if ans is None:                              # fuzzy
+            if ans is None and not exact:                # fuzzy
                 score = 0.0
                 for it in self._data:
                     match = it.get("match", "")

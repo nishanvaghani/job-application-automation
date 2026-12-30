@@ -76,6 +76,8 @@ class AshbyApplier(GreenhouseApplier):
             held = self._hold_if_guessed(page, shot, job, detail)
             if held:
                 return held
+            if self._resume_missing(page):
+                return "error", detail + self.NO_RESUME
             result = self._submit_ashby(page)
             if result == "submitted":
                 return "submitted", detail
@@ -117,10 +119,14 @@ class AshbyApplier(GreenhouseApplier):
 
     # ------------------------------------------------------------------ fields
     def _fill_ashby(self, page: Page, job: Job) -> tuple[int, int]:
+        return self._in_two_passes(lambda: self._fill_ashby_once(page, job))
+
+    def _fill_ashby_once(self, page: Page, job: Job) -> tuple[int, int]:
         filled = asked = 0
         # Structured Employment/Education sections (résumé-driven), if the form
         # exposes Greenhouse-style ids — harmless no-op otherwise.
-        filled += self._fill_work_history(page, job)
+        if not self._followups_only:
+            filled += self._fill_work_history(page, job)
         # Lone yes/no-statement checkboxes (authorize-to-work, travel, relocation,
         # location = Austin TX) — Ashby uses these where Greenhouse used radios.
         filled += self._fill_standalone_checkboxes(page, job)
@@ -154,22 +160,22 @@ class AshbyApplier(GreenhouseApplier):
             if iid in ("_systemfield_name", "_systemfield_email"):
                 continue
             label = self._label_for(page, inp)
-            if not label or "search" in _norm(label):
+            if not label or "search" in _norm(label) or self._leave_for_now(inp, label):
                 continue
             # Only a REAL type-ahead goes through the suggestion list. A label that
             # merely mentions a place ("salary based on your location?") is an
             # ordinary question and must get an ordinary answer.
             combobox = self._is_combobox(inp)
             n_label = _norm(label)
-            if (combobox and any(w in n_label for w in self._LOCATION_WORDS)
+            if (combobox and not self._above and any(w in n_label for w in self._LOCATION_WORDS)
                     and not any(w in n_label for w in ("zip", "postal code", "postcode"))):
                 if self._fill_combobox(page, inp, self.profile.get("location_city", "")):
                     filled += 1
                     continue
                 self._clear(inp)
             ftype = "textarea" if inp.evaluate("e=>e.tagName") == "TEXTAREA" else "text"
-            known = self._known(label)
-            required = inp.evaluate("e=>e.required||e.getAttribute('aria-required')==='true'")
+            known = not self._above and self._known(label)
+            required = self._above_wanted or inp.evaluate("e=>e.required||e.getAttribute('aria-required')==='true'")
             if not known and not required and ftype != "textarea":
                 continue
             val = self._resolve(label, ftype, None, job)
@@ -196,7 +202,7 @@ class AshbyApplier(GreenhouseApplier):
             if not self._is_visible(s):
                 continue
             label = self._label_for(page, s)
-            if not label:
+            if not label or self._leave_for_now(s, label):
                 continue
             opts = [o.strip() for o in s.locator("option").all_inner_texts() if o.strip()]
             opts = [o for o in opts if _norm(o) not in ("", "select...", "select an option")]
@@ -272,7 +278,7 @@ class AshbyApplier(GreenhouseApplier):
                 }""")
             label = _clean_label(data.get("label") or "")
             opts = [b["t"] for b in data.get("btns", []) if b["t"]]
-            if not label or len(opts) < 2:
+            if not label or len(opts) < 2 or self._leave_for_now(g, label):
                 continue
             ftype = "boolean" if {_norm(o) for o in opts} <= {"yes", "no"} else "select"
             want = self._resolve(label, ftype, opts, job)
