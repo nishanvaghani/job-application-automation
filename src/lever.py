@@ -13,6 +13,7 @@ import time
 
 from playwright.sync_api import Page
 
+from . import shots
 from .apply import GreenhouseApplier, _norm
 from .discover import Job
 
@@ -43,7 +44,7 @@ class LeverApplier(GreenhouseApplier):
         self._tick(f"filled {filled} field(s), {asked} via AI — reviewing before submit…")
 
         shot = self.shots / f"{job.company}_{job.job_id}.png"
-        page.screenshot(path=str(shot), full_page=True)
+        shots.save(page, shot)
         detail = f"filled={filled} llm_answered={asked} shot={shot.name} [lever]"
         self._flag_if_uncertain(shot, job)
 
@@ -62,7 +63,7 @@ class LeverApplier(GreenhouseApplier):
         if result == "submitted":
             return "submitted", detail
         fail = self.shots / f"{job.company}_{job.job_id}_submit_failed.png"
-        page.screenshot(path=str(fail), full_page=True)
+        shots.save(page, fail)
         if self._interactive_captcha(page):
             return "captcha_blocked", detail + " (captcha challenge triggered on submit)"
         if result == "unconfirmed":
@@ -119,7 +120,7 @@ class LeverApplier(GreenhouseApplier):
             if nm and ("urls[" in nm or nm in ("name", "phone", "org", "location")):
                 continue
             label = self._label_for(page, inp)
-            if not label or "search" in _norm(label) or self._leave_for_now(inp, label):
+            if not label or self._is_site_search(inp, label) or self._leave_for_now(inp, label):
                 continue
             ftype = "textarea" if inp.evaluate("e=>e.tagName") == "TEXTAREA" else "text"
             known = not self._above and self._known(label)

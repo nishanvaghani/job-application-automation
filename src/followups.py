@@ -13,6 +13,8 @@ from __future__ import annotations
 import re
 from typing import NamedTuple
 
+from .question_match import visible
+
 _QUOTE = "\"'“”‘’`"
 _Q = rf"[{_QUOTE}]"
 _ABOVE = r"(?:above|previous|prior|preceding|last)"
@@ -48,7 +50,7 @@ class Above(NamedTuple):
 def _tidy(text: str) -> str:
     """Single spaces, no runs of symbols, and at most a long paragraph: a page can put
     anything in a label, and the patterns below must stay quick on it."""
-    return re.sub(r"([^\w\s])\1{3,}", r"\1", " ".join((text or "")[:20000].split()))[:3000]
+    return re.sub(r"([^\w\s])\1{3,}", r"\1", " ".join(visible((text or "")[:20000]).split()))[:3000]
 
 
 def is_followup(label: str) -> bool:
@@ -141,6 +143,13 @@ def question_with_above(label: str, above: Above) -> str:
     if not above.question:
         return label
     return f"{above.question} (answered: {above.answer or 'nothing yet'}) → {label}"
+
+
+def split_above(question: str) -> tuple[str, str, str] | None:
+    """(question above, its answer, the follow-up) out of question_with_above(), else None."""
+    above, _, rest = (question or "").partition(" (answered: ")
+    answer, arrow, label = rest.partition(") → ")
+    return (above, answer, label) if arrow else None
 
 
 def wants_na(label: str) -> bool:

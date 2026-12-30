@@ -32,6 +32,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from email import message_from_bytes
 from email.header import decode_header, make_header
+from email.utils import parseaddr
 from pathlib import Path
 
 import httpx
@@ -64,9 +65,13 @@ def extract_code(text: str, length: int = 8) -> str | None:
     best, best_score = None, -1
     for m in re.finditer(rf"\b([A-Za-z0-9]{{{length}}})\b", text):
         tok = m.group(1)
-        if tok.upper() in _NOT_CODES or (tok.isdigit() and tok.startswith("20")):
-            continue  # skip dictionary words and things like 20260611
+        if tok.upper() in _NOT_CODES:
+            continue
         score = 0
+        # 20260611 is probably a date, so it needs "code" nearby. Greenhouse's codes
+        # are plain digits now, and about 1 in 100 starts with "20" all the same.
+        if re.fullmatch(r"20\d\d(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])", tok):
+            score -= 1
         if any(c.isdigit() for c in tok):
             score += 2
         if tok.isupper() or tok.isdigit():
@@ -80,6 +85,8 @@ def extract_code(text: str, length: int = 8) -> str | None:
             score += 3
         if re.search(r"code(?: is)?\s*[:\-]?\s*$", before):
             score += 4  # "your security code is: TOKEN" — this is the one
+        elif re.search(r"code[^:]{0,60}:\s*$", before):
+            score += 2  # "paste this code into … your application: TOKEN"
         if score > best_score:
             best, best_score = tok, score
     return best if best_score >= 3 else None  # digit+upper, or "code" context
@@ -89,30 +96,48 @@ class GmailTokenDead(Exception):
     """The cached refresh token was revoked/expired — rerun --gmail-auth."""
 
 
-def _norm_co(s: str) -> str:
-    """Bare alphanumerics, lowercased — so a board token ('lyrahealth') matches
-    the subject's display name ('Lyra Health')."""
-    return re.sub(r"[^a-z0-9]", "", (s or "").lower())
+def _name_words(s: str) -> list[str]:
+    return re.findall(r"[^\W_]+", re.sub(r"['’.]", "", (s or "").lower()))
 
 
 def _company_in_subject(company: str, subject: str) -> bool:
-    c = _norm_co(company)
-    return len(c) >= 3 and c in _norm_co(subject)
+    """Whole words only, in a row: a board token ("lyrahealth") matches "Lyra Health",
+    but "air" is not in "fairlife"."""
+    want = "".join(_name_words(company))
+    words = _name_words(re.sub(r"(?i)^.*?\bcode for your application to\b", "", (subject or "")[:500]))
+    return len(want) >= 3 and any("".join(words[i:j]) == want
+                                  for i in range(len(words)) for j in range(i + 1, len(words) + 1))
 
 
-def _is_code_email(sender: str, subject: str, company: str = "") -> bool:
+# Who Greenhouse writes from (us.greenhouse-mail.io, us.greenhouse-jobs.com, eu. ...).
+_SENDERS = ("greenhouse-mail.io", "greenhouse-jobs.com", "greenhouse.io")
+# Works for the Gmail API and, as X-GM-RAW, for IMAP. Only a few mails are read, so
+# strangers' mail must not take up those places.
+CODE_QUERY = f"newer_than:1d from:({' OR '.join(_SENDERS)}) subject:code"
+
+
+def _really_from_greenhouse(sender: str, auth: str) -> bool:
+    """Anyone can write "greenhouse" in the From line, so Gmail's own check of it
+    (DMARC) must have passed for that domain. `auth`: the FIRST Authentication-Results
+    header. Gmail puts its own on top; a forged one can only be below it."""
+    domain = parseaddr(sender or "")[1].rpartition("@")[2].lower()
+    if not any(domain == d or domain.endswith("." + d) for d in _SENDERS):
+        return False
+    if len(auth or "") > 5000:              # real ones are under 1000; a giant one is slow to read
+        return False
+    auth = re.sub(r'"(?:\\.|[^"\\])*"', "", " ".join((auth or "").lower().split()))   # quoted text is the sender's
+    passed = re.search(r";\s*dmarc=pass\b[^;]*?\sheader\.from=([\w.-]+)\s*(?:;|$)", auth)
+    return auth.startswith("mx.google.com;") and bool(passed) and passed.group(1) == domain
+
+
+def _is_code_email(sender: str, subject: str, auth: str, company: str = "") -> bool:
     """Greenhouse code emails are 'Security code for your application to <X>'.
     Require a code-ish subject (the 'Thank You for Applying' mail comes from the
     same sender), and when we know which company we're applying to, require the
     subject to NAME it — otherwise overlapping applications steal each other's
     codes and every entry gets rejected."""
-    s, subj = sender.lower(), subject.lower()
-    if not (("greenhouse" in s and "code" in subj)
-            or "security code" in subj or "verification code" in subj):
-        return False
-    if company:
-        return _company_in_subject(company, subject)
-    return True
+    return ("code" in subject.lower() and _really_from_greenhouse(sender, auth)
+            and (not company or _company_in_subject(company, subject)))
 
 
 class EmailCodeFetcher:
@@ -172,20 +197,23 @@ class EmailCodeFetcher:
         """Return up to `limit` recent security codes, MOST-LIKELY FIRST, to try
         in turn. Handles many code emails (overlapping/repeat submissions) and
         minor timing/company-label mismatches — the right code is usually among
-        the latest few. Polls until at least one appears, else [].
+        the latest few. Polls until this company's own new code arrives; the other
+        codes are only offered if it never does (they are nearly always for other
+        companies, and typing those in just gets every one refused).
 
         fresh_only: only this company's codes that arrived after `sent_after`, for
         sites that lock you out after a few wrong codes (MyGreenhouse does)."""
-        only = {"fresh_only": True} if fresh_only else {}
         method = self.method()
         if not method:
             return []
         deadline = time.time() + timeout_s
-        while time.time() < deadline:
+        while True:
+            last = time.time() >= deadline
+            if last and fresh_only:
+                return []
             try:
-                cands = (self._candidates_gmail(sent_after, company, limit, **only)
-                         if method == "gmail_api"
-                         else self._candidates_imap(sent_after, company, limit, **only))
+                get = self._candidates_gmail if method == "gmail_api" else self._candidates_imap
+                cands = get(sent_after, company, limit, fresh_only=not last)
             except GmailTokenDead:
                 dead = self.token_file.with_suffix(".json.dead")
                 self.token_file.rename(dead)
@@ -197,10 +225,9 @@ class EmailCodeFetcher:
             except Exception as exc:  # noqa: BLE001
                 print(f"  ! code fetch ({method}) error: {exc}")
                 cands = []
-            if cands:
+            if cands or last:
                 return cands
             time.sleep(poll_s)
-        return []
 
     @staticmethod
     def _rank(rows: list[tuple], limit: int, fresh_only: bool = False) -> list[str]:
@@ -238,9 +265,8 @@ class EmailCodeFetcher:
                           fresh_only: bool = False) -> list[str]:
         access = self._access_token()
         headers = {"Authorization": f"Bearer {access}"}
-        q = "newer_than:1d (\"security code\" OR \"verification code\" OR from:greenhouse)"
         r = httpx.get("https://gmail.googleapis.com/gmail/v1/users/me/messages",
-                      params={"q": q, "maxResults": 15}, headers=headers, timeout=20)
+                      params={"q": CODE_QUERY, "maxResults": 15}, headers=headers, timeout=20)
         r.raise_for_status()
         after_ms = (sent_after - timedelta(seconds=20)).timestamp() * 1000  # only ~click-time codes count as fresh
         rows = []
@@ -249,9 +275,9 @@ class EmailCodeFetcher:
                 f"https://gmail.googleapis.com/gmail/v1/users/me/messages/{meta['id']}",
                 params={"format": "full"}, headers=headers, timeout=20).json()
             hdrs = {h.get("name", "").lower(): h.get("value", "")
-                    for h in msg.get("payload", {}).get("headers", [])}
+                    for h in reversed(msg.get("payload", {}).get("headers", []))}   # the first one counts
             subj = hdrs.get("subject", "")
-            if not _is_code_email(hdrs.get("from", ""), subj, ""):   # rank by company, don't exclude
+            if not _is_code_email(hdrs.get("from", ""), subj, hdrs.get("authentication-results", "")):   # rank by company, don't exclude
                 continue
             code = extract_code(_gmail_payload_text(msg.get("payload", {})) + " " + msg.get("snippet", ""))
             if not code:
@@ -267,8 +293,7 @@ class EmailCodeFetcher:
         with imaplib.IMAP4_SSL("imap.gmail.com") as imap:
             imap.login(self.cfg.gmail_user, self.cfg.gmail_app_password)
             imap.select("INBOX", readonly=True)
-            since = (sent_after - timedelta(days=1)).strftime("%d-%b-%Y")
-            _, data = imap.search(None, f'(SINCE "{since}")')
+            _, data = imap.search(None, "X-GM-RAW", f'"{CODE_QUERY}"')
             ids = (data[0] or b"").split()
             for mid in reversed(ids[-30:]):
                 _, fetched = imap.fetch(mid, "(RFC822)")
@@ -276,7 +301,7 @@ class EmailCodeFetcher:
                     continue
                 msg = message_from_bytes(fetched[0][1])
                 subj = str(make_header(decode_header(msg.get("Subject", ""))))
-                if not _is_code_email(str(msg.get("From", "")), subj, ""):
+                if not _is_code_email(str(msg.get("From", "")), subj, str(msg.get("Authentication-Results", ""))):
                     continue
                 code = extract_code(subj.upper() + " " + _email_body_text(msg))
                 if not code:
@@ -305,10 +330,9 @@ class EmailCodeFetcher:
     def _fetch_gmail_api(self, sent_after: datetime, company: str = "") -> str | None:
         access = self._access_token()
         headers = {"Authorization": f"Bearer {access}"}
-        q = "newer_than:1d (\"security code\" OR \"verification code\" OR from:greenhouse)"
         r = httpx.get(
             "https://gmail.googleapis.com/gmail/v1/users/me/messages",
-            params={"q": q, "maxResults": 10}, headers=headers, timeout=20,
+            params={"q": CODE_QUERY, "maxResults": 10}, headers=headers, timeout=20,
         )
         r.raise_for_status()
         after_ms = (sent_after - timedelta(seconds=20)).timestamp() * 1000  # only ~click-time codes count as fresh  # clock-skew slack
@@ -320,8 +344,9 @@ class EmailCodeFetcher:
             if float(msg.get("internalDate", 0)) < after_ms:
                 continue  # older than our submit click — a stale code
             hdrs = {h.get("name", "").lower(): h.get("value", "")
-                    for h in msg.get("payload", {}).get("headers", [])}
-            if not _is_code_email(hdrs.get("from", ""), hdrs.get("subject", ""), company):
+                    for h in reversed(msg.get("payload", {}).get("headers", []))}   # the first one counts
+            if not _is_code_email(hdrs.get("from", ""), hdrs.get("subject", ""),
+                                  hdrs.get("authentication-results", ""), company):
                 continue
             text = _gmail_payload_text(msg.get("payload", {})) + " " + msg.get("snippet", "")
             code = extract_code(text)
@@ -334,8 +359,7 @@ class EmailCodeFetcher:
         with imaplib.IMAP4_SSL("imap.gmail.com") as imap:
             imap.login(self.cfg.gmail_user, self.cfg.gmail_app_password)
             imap.select("INBOX", readonly=True)
-            since = (sent_after - timedelta(days=1)).strftime("%d-%b-%Y")
-            _, data = imap.search(None, f'(SINCE "{since}")')
+            _, data = imap.search(None, "X-GM-RAW", f'"{CODE_QUERY}"')
             ids = (data[0] or b"").split()
             for mid in reversed(ids[-25:]):  # newest first
                 _, fetched = imap.fetch(mid, "(RFC822)")
@@ -344,7 +368,7 @@ class EmailCodeFetcher:
                 msg = message_from_bytes(fetched[0][1])
                 subj = str(make_header(decode_header(msg.get("Subject", ""))))
                 sender = str(msg.get("From", ""))
-                if not _is_code_email(sender, subj, company):
+                if not _is_code_email(sender, subj, str(msg.get("Authentication-Results", "")), company):
                     continue
                 # No parseable Date header -> can't prove freshness -> skip.
                 # 2-min slack tolerates sender clock skew.

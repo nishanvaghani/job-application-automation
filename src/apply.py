@@ -11,25 +11,27 @@ against real forms — they're kept small and isolated on purpose.
 from __future__ import annotations
 
 import re
-import shutil
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from playwright.sync_api import Page, TimeoutError as PWTimeout, sync_playwright
 
+from . import shots
 from .browser import launch
 from .config import Config
 from .discover import Job
 from .email_verify import EmailCodeFetcher
 from .answer_bank import AnswerBank
-from .followups import Above, QUESTIONS_ABOVE_JS, is_followup, pick_above, wants_na
+from .followups import Above, QUESTIONS_ABOVE_JS, is_followup, pick_above, question_with_above, split_above, wants_na
+from .question_match import visible
 from .learned import LearnedAnswers
+from .needs_you import LEFT_BLANK
 from .pending import PendingQuestions
 from .uncertain import ReviewQueue, SkippedQuestions
 from .llm import LLM
 
-from .question_answerer import QuestionAnswerer, _norm, _is_history_date_subfield
+from .question_answerer import MultiOptions, QuestionAnswerer, split_choices, _norm, _is_history_date_subfield
 from .tracker import Tracker, has_title
 
 
@@ -49,6 +51,41 @@ def pick_option(want: str, options: list[str]) -> int | None:
         return opens[0]
     inside = [i for i, t in enumerate(texts) if whole.search(t)]
     return inside[0] if len(inside) == 1 else None
+
+
+# Required questions with no answer, only in the form that holds the applicant's name
+# (career sites have newsletter and search forms too).
+BLANK_REQUIRED_JS = """() => {
+  const id = document.querySelector("#first_name, input[name='first_name'], #email, input[name='email']");
+  const root = (id && id.closest('form')) || document;
+  const text = e => ((e && e.innerText) || '').trim();
+  const labelOf = e => text(e.id && document.querySelector(`label[for="${CSS.escape(e.id)}"]`))
+      || e.getAttribute('aria-label') || text(e.closest('label'));
+  const out = [], groups = new Set();
+  for (const e of root.querySelectorAll('input, select, textarea')) {
+    // react-select adds a hidden required twin next to each empty dropdown.
+    if (e.disabled || e.getAttribute('aria-hidden') === 'true' || ['file', 'hidden', 'submit', 'button'].includes(e.type)) continue;
+    const box = e.closest('.select__control');
+    if (!(box || e).getClientRects().length) continue;
+    const need = e.required || e.getAttribute('aria-required') === 'true';
+    if (e.type === 'radio' || e.type === 'checkbox') {
+      const fs = e.closest('fieldset');
+      const key = e.name || fs || e;
+      if (groups.has(key) || !(need || (fs && fs.getAttribute('aria-required') === 'true'))) continue;
+      groups.add(key);
+      const all = e.name ? [...root.querySelectorAll(`input[name="${CSS.escape(e.name)}"]`)]
+                         : fs ? [...fs.querySelectorAll(`input[type=${e.type}]`)] : [e];
+      if (all.some(x => x.checked)) continue;
+      const own = all.map(labelOf).filter(Boolean);
+      out.push({question: text(fs && fs.querySelector('legend')) || own[0] || 'A required choice',
+                options: own});
+    } else if (need) {
+      if (box ? !box.querySelector('.select__placeholder') : (e.value || '').trim()) continue;
+      out.push({question: labelOf(e) || 'A required field', options: []});
+    }
+  }
+  return out;
+}"""
 
 
 class GreenhouseApplier:
@@ -72,10 +109,11 @@ class GreenhouseApplier:
         # again); non-learnable ones (e.g. an education-widget fallback that
         # doesn't route through `learned` at all) are shown read-only.
         self._uncertain: list[dict] = []
+        self._followup_names: dict[str, str] = {}      # "If yes, when?" -> with the question above it
         # Same guesses, mirrored to the dashboard so they can be reviewed and
         # corrected live instead of only in screenshots/uncertain/*.txt.
         self.review_queue = ReviewQueue(cfg.root / "config" / "review_queue.json")
-        # Questions you've told Needs Review to stop holding for review
+        # Questions you've told Needs You to stop holding for review
         # ("Always guess this") — checked in _flag_guess() below.
         self.skip_review = SkippedQuestions(cfg.root / "config" / "skipped_review.json")
         # Per-instance override for auto-submit (the dashboard sets this so a
@@ -271,7 +309,7 @@ class GreenhouseApplier:
         guess after the first check, and a guess must never be auto-submitted."""
         if not self._uncertain:
             return None
-        page.screenshot(path=str(shot), full_page=True)
+        shots.save(page, shot)
         self._flag_if_uncertain(shot, job)
         self._pause_for_guess_review(page)
         return "dry_run", detail + (f" ({len(self._uncertain)} guessed answer(s) "
@@ -281,33 +319,43 @@ class GreenhouseApplier:
         return launch(pw, self.cfg.browser_channel, self.cfg.headless)
 
     def _flag_guess(self, question: str, note: str, learnable: bool = True,
-                     options: list[str] | None = None) -> None:
+                     options: list[str] | None = None, must: bool = False) -> None:
         """Record one guessed answer for review — UNLESS this question is on
         the skip-review list ("Always guess this" from the dashboard), in
-        which case it's silently used with no hold and no Needs Review entry.
+        which case it's silently used with no hold and no Needs You entry.
         The guess itself already happened by the time this is called; this
         only controls whether it's flagged. `options`, when this was a
         select/radio-style field, lets the dashboard offer the real choices
         as clickable chips instead of a free-text guess at the exact
-        wording the form expects."""
-        if question and self.skip_review.is_skipped(question):
+        wording the form expects. `must`: hold it whatever the skip list says."""
+        full = self._full_question(question)
+        note, question = note.replace(question, full, 1) if question else note, full
+        if question and not must and self.skip_review.is_skipped(question):
             return
         self._uncertain.append({
             "question": question, "note": note, "learnable": learnable,
             "options": [str(o) for o in options] if options else [],
+            "multi": isinstance(options, MultiOptions),
         })
+
+    def _full_question(self, question: str) -> str:
+        """A follow-up ("If yes, when?") with the question above it, as the card on the
+        Needs You page and the saved answer both need it. Others stay as they are."""
+        if self._above and is_followup(question) and not split_above(question):    # the field being filled
+            return question_with_above(question, self._above)
+        return question
 
     def _flag_if_uncertain(self, shot: Path, job: Job) -> None:
         """Copy this application's screenshot into screenshots/uncertain/ when any
         answer was a guess — a small, high-signal folder to review instead of
         every screenshot regardless of outcome. A sidecar .txt lists exactly which
         question(s) were guessed, so a review doesn't start from a blank screenshot.
-        Also mirrors the same guesses to the dashboard's live Needs Review queue."""
+        Also mirrors the same guesses to the dashboard's live Needs You queue."""
         if not self._uncertain:
             return
         try:
             unc_shot = self.uncertain_dir / shot.name
-            shutil.copyfile(shot, unc_shot)
+            shots.copy(shot, unc_shot)
             unc_shot.with_suffix(".txt").write_text(
                 "\n".join(u["note"] for u in self._uncertain), encoding="utf-8")
         except Exception:  # noqa: BLE001
@@ -320,9 +368,42 @@ class GreenhouseApplier:
         except Exception:  # noqa: BLE001 — review-queue bookkeeping must never break an apply
             pass
 
+    def _blank_required(self, page: Page) -> list[dict]:
+        """Required questions on the application form that still have no answer, as
+        [{question, options}]. Files are left out: the resume has its own check."""
+        try:
+            found = [{**b, "question": _clean_label(b["question"])[:300]} for b in page.evaluate(BLANK_REQUIRED_JS)]
+            return [{**b, "question": self._followup_names.get(b["question"]) or b["question"]} for b in found]
+        except Exception:  # noqa: BLE001 — a page we can't read is not a reason to hold
+            return []
+
+    def _hold_if_blank(self, page: Page, shot: Path, job: Job,
+                       detail: str) -> tuple[str, str] | None:
+        """The ATS refuses a form with a required question left blank, so don't click
+        Submit on one: fill what the page wiped, and hold it if any is still blank."""
+        if not self._blank_required(page):
+            return None
+        self._fill_fields(page, job)
+        blanks = self._blank_required(page)
+        if not blanks:
+            return None
+        flagged = {u["question"] for u in self._uncertain}
+        for b in blanks:
+            if b["question"] not in flagged:
+                # Straight onto the list: "Always guess this" can't approve a blank.
+                self._uncertain.append({"question": b["question"], "learnable": True,
+                                        "note": f"{b['question']} {LEFT_BLANK}",
+                                        "options": b["options"]})
+        shots.save(page, shot)
+        self._flag_if_uncertain(shot, job)
+        self._pause_for_guess_review(page)
+        names = "; ".join(b["question"][:80] for b in blanks[:4])
+        return "dry_run", detail + (f" ({len(blanks)} required question(s) left blank — "
+                                    f"held for review, not submitted: {names})")
+
     # ------------------------------------------------------------------ flow
     def _run(self, page: Page, job: Job) -> tuple[str, str]:
-        self._uncertain = []
+        self._uncertain, self._followup_names = [], {}
         self._tick("loading application form…")
         resp = page.goto(job.form_url, wait_until="domcontentloaded", timeout=45000)
         if resp and resp.status >= 400:
@@ -349,7 +430,7 @@ class GreenhouseApplier:
         self._tick(f"filled {filled} field(s), {asked} via AI — reviewing before submit…")
 
         shot = self.shots / f"{job.company}_{job.job_id}.png"
-        page.screenshot(path=str(shot), full_page=True)
+        shots.save(page, shot)
         detail = f"filled={filled} llm_answered={asked} shot={shot.name}"
         self._flag_if_uncertain(shot, job)
 
@@ -377,7 +458,8 @@ class GreenhouseApplier:
         self._fill_choice_groups(page, job)        # radio yes/no
         self._check_required_consents(page)        # privacy/consent boxes
 
-        held = self._hold_if_guessed(page, shot, job, detail)
+        held = (self._hold_if_blank(page, shot, job, detail)
+                or self._hold_if_guessed(page, shot, job, detail))
         if held:
             return held
         if self._resume_missing(page):
@@ -405,7 +487,7 @@ class GreenhouseApplier:
                 if status == "submitted":
                     return "submitted", detail + f" (re-filled {n} empty field(s)){note}"
         fail_shot = self.shots / f"{job.company}_{job.job_id}_submit_failed.png"
-        page.screenshot(path=str(fail_shot), full_page=True)
+        shots.save(page, fail_shot)
         if self._interactive_captcha(page):
             return "captcha_blocked", detail + " (captcha challenge triggered on submit)"
         return status, detail + note + f" (see {fail_shot.name})"
@@ -872,6 +954,12 @@ class GreenhouseApplier:
             found = {"previous": [], "required": False}
         previous = [{**q, "question": _clean_label(q["question"])} for q in found["previous"]]
         self._above = pick_above(label, previous)
+        full, name = question_with_above(label, self._above), label[:300]
+        seen = self._followup_names.get(name)
+        if seen is None or seen.split(" (answered: ")[0] == full.split(" (answered: ")[0]:
+            self._followup_names[name] = full
+        else:                                   # the same words under two questions
+            self._followup_names[name] = ""
         if self._above.applies is False:
             if not (found["required"] or wants_na(label)):
                 return True
@@ -879,6 +967,17 @@ class GreenhouseApplier:
         elif self._above.applies:
             self._above_wanted = True
         return False
+
+    @staticmethod
+    def _is_site_search(inp, label: str) -> bool:
+        """The careers site's own job-search box. A required or long question may just
+        mention search ("Describe an AI search feature you shipped"), so by its label
+        only a short, optional, one-line field counts."""
+        if inp.evaluate("e => e.type === 'search' || /search/i.test(e.name || '')"):
+            return True
+        n = _norm(label)
+        return "search" in n and len(n.split()) <= 5 and not inp.evaluate(
+            "e => e.tagName === 'TEXTAREA' || e.required || e.getAttribute('aria-required') === 'true'")
 
     def _fill_fields(self, page: Page, job: Job) -> tuple[int, int]:
         return self._in_two_passes(lambda: self._fill_fields_once(page, job))
@@ -922,14 +1021,12 @@ class GreenhouseApplier:
             # entry's company/role or school/degree attached. Asking about
             # the SAME still-empty field again here would only produce a
             # bare, contextless "End date year" with no way to tell which
-            # entry it's for (a real Needs Review/Blockers duplicate).
+            # entry it's for (a real Needs You duplicate).
             if _is_history_date_subfield(label):
                 continue
             # Off-site boards embed the form in their full careers site, which has
             # its own job-search box — never fill a site search field.
-            nlabel = _norm(label)
-            if "search" in nlabel or inp.evaluate(
-                    "e => e.type === 'search' || /search/i.test(e.name || '')"):
+            if self._is_site_search(inp, label):
                 continue
             ftype = "textarea" if (inp.evaluate("e => e.tagName") == "TEXTAREA") else "text"
             # A follow-up's own words ("…your previous employer?") are not the question.
@@ -1157,19 +1254,18 @@ class GreenhouseApplier:
                 continue  # not a survey group, or already answered
             if self._leave_for_now(page.locator("input[type='checkbox']").nth(opts[0]["i"]), q):
                 continue
-            labels = [b["opt"] for b in opts]
+            labels = MultiOptions(b["opt"] for b in opts)
             raw = self._raw_answer(q, "select", labels, job)
             if not raw:
                 continue
-            target = self._snap_to_option(raw, labels, q)
+            targets = split_choices(raw, labels) or [self._snap_to_option(raw, labels, q)]
             for b in opts:
-                if b["opt"] == target:
+                if b["opt"] in targets:
                     try:
                         page.locator("input[type='checkbox']").nth(b["i"]).check()
                         filled += 1
                     except Exception:  # noqa: BLE001
                         pass
-                    break
         return filled
 
     def _check_required_consents(self, page: Page) -> int:
@@ -1248,6 +1344,20 @@ class GreenhouseApplier:
         except Exception:  # noqa: BLE001
             return False
 
+    def _pick_several(self, page: Page, ctrl, values: list[str]) -> bool:
+        """Choose each of `values` in an open multi-select. False if any didn't take."""
+        for v in values:
+            if not page.locator(".select__menu .select__option").count():
+                try:
+                    ctrl.click(timeout=3000)      # some close after every pick
+                    page.wait_for_selector(".select__menu .select__option", timeout=3000)
+                except Exception:  # noqa: BLE001
+                    return False
+            if not self._click_option(page, v):
+                return False
+            page.wait_for_timeout(150)
+        return True
+
     def _fill_react_selects(self, page: Page, job: Job) -> tuple[int, int]:
         """Fill Greenhouse's custom dropdowns (react-select widgets). For each:
         read its question label, open it to discover the real option list, resolve
@@ -1320,8 +1430,20 @@ class GreenhouseApplier:
                     else:
                         self._close_menu(page)
                     continue
+                if ctrl.locator("[class*='value-container--is-multi']").count():
+                    options = MultiOptions(options)
                 raw = self._raw_answer(label, "select", options, job)
                 if not raw:
+                    self._close_menu(page)
+                    continue
+                several = split_choices(raw, options) if isinstance(options, MultiOptions) else []
+                if len(several) > 1:
+                    if self._pick_several(page, ctrl, several):
+                        filled += 1
+                        asked += 1
+                    else:
+                        self._flag_guess(label, f"{label} (couldn't select all of: {', '.join(several)[:80]})",
+                                         options=options)
                     self._close_menu(page)
                     continue
                 target = self._snap_to_option(raw, options, label) if options else raw
@@ -1558,6 +1680,20 @@ class GreenhouseApplier:
         except Exception:  # noqa: BLE001
             pass
 
+    def _remove_extra_jobs(self, page: Page, keep: int) -> None:
+        """Remove Employment rows past the résumé's last job. The form's own résumé
+        reading can add one, and its empty required dates then block Submit."""
+        for _ in range(6):
+            btns = page.locator("button[aria-label='Remove employment']:visible")
+            try:
+                n = page.locator("input[id^='company-name-']").count()
+                if n <= keep or btns.count() != n:
+                    return
+                btns.last.click(timeout=3000)
+                page.wait_for_timeout(300)
+            except Exception:  # noqa: BLE001
+                return
+
     def _fill_work_history(self, page: Page, job: Job) -> int:
         """Fill Greenhouse's structured Employment + Education sections from the
         résumé (ids company-name-N / title-N / start-date-month-N … and
@@ -1631,6 +1767,8 @@ class GreenhouseApplier:
                         self._flag_guess(f"End date year — {who}",
                                          f"Couldn't type '{ey}' into the end-year field for {who} "
                                          "— the field wasn't found/fillable.")
+            if exps:
+                self._remove_extra_jobs(page, len(exps[:4]))
         edus = resume.get("education", []) or []
         if page.locator("#school--0").count():
             for i, ed in enumerate(edus[:4]):
@@ -1986,6 +2124,7 @@ class GreenhouseApplier:
                        "your application has been received", "application has been received",
                        "application received", "successfully submitted",
                        "thank you for your interest", "thanks for applying")
+    SUBMIT_WAIT_S = 75
 
     def _submit(self, page: Page, job: Job) -> tuple[str, str]:
         """Returns (status, note). status: submitted | verify_timeout | verify_needed | error."""
@@ -2000,6 +2139,7 @@ class GreenhouseApplier:
         clicked_at = datetime.now(timezone.utc)
         # A job ad may use those words too: only an error that is NEW counts.
         said_before = self._says_resume_required(page)
+        marks_before = self._error_marks(page)
         if not self._click_submit(page, btn):
             if self._confirmed_now(page):
                 return "submitted", ""
@@ -2007,7 +2147,8 @@ class GreenhouseApplier:
         # Greenhouse takes anywhere from 1s to over a minute (reCAPTCHA scoring,
         # slow networks) to either confirm or reveal the security-code gate —
         # poll for whichever shows up first.
-        deadline = time.time() + 75
+        deadline = time.time() + self.SUBMIT_WAIT_S
+        refused = 0
         while time.time() < deadline:
             page.wait_for_timeout(700)
             if self._code_inputs(page):
@@ -2017,11 +2158,29 @@ class GreenhouseApplier:
             if not said_before and self._says_resume_required(page):
                 self._submit_clicked = False
                 return "error", " (the form refused: it had no resume)"
+            # The form marked a field as wrong, and still does a moment later: it was
+            # never sent. (Before this, it was recorded as "likely submitted".)
+            refused = refused + 1 if self._error_marks(page) > marks_before else 0
+            if refused >= 3:
+                self._submit_clicked = False
+                return "error", f" (the form refused, NOT sent. Check: {self._marked_fields(page)})"
         # Submit WAS clicked but neither a confirmation nor the code gate appeared in
         # 75s — it may well have gone through. Terminal (not retryable) so the next run
         # won't re-click Submit and file a duplicate.
-        return "submitted_unconfirmed", (" (submit clicked; no confirmation seen in 75s "
+        return "submitted_unconfirmed", (f" (submit clicked; no confirmation seen in {self.SUBMIT_WAIT_S}s "
                                          "— likely submitted, not retried to avoid a duplicate)")
+
+    def _marked_fields(self, page: Page) -> str:
+        """Names of the fields the form marked as wrong."""
+        try:
+            names = [_clean_label(n)[:80] for n in page.locator("[aria-invalid='true']:visible")
+                     .evaluate_all("""els => els.map(e => {
+                        const lg = e.closest('fieldset')?.querySelector('legend');
+                        const l = e.id && document.querySelector(`label[for="${CSS.escape(e.id)}"]`);
+                        return (lg || l)?.innerText || e.getAttribute('aria-label') || ''; })""")]
+        except Exception:  # noqa: BLE001
+            names = []
+        return "; ".join(list(dict.fromkeys(n for n in names if n))[:4]) or "see the screenshot"
 
     def _says_resume_required(self, page: Page) -> bool:
         """The form shows its "Resume/CV is required" error, and no resume."""
@@ -2298,7 +2457,7 @@ def applier_for(job: Job, cfg: Config, llm: LLM,
 
 
 def _clean_label(raw: str) -> str:
-    txt = re.sub(r"\s+", " ", raw or "").strip()
+    txt = re.sub(r"\s+", " ", visible(raw)).strip()
     return txt.replace(" *", "").replace("*", "").strip()
 
 

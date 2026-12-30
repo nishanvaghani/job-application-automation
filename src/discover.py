@@ -17,6 +17,8 @@ from datetime import datetime, timezone
 
 import httpx
 
+from .job_filter import JobFilter
+
 API = "https://boards-api.greenhouse.io/v1/boards/{token}/jobs"
 
 BOARD_WORKERS = 32        # parallel board/job downloads
@@ -246,11 +248,17 @@ def _location_ok(loc: str, extra_allow: list[str]) -> bool:
     return False
 
 
+def title_excluded(title: str, disc: dict) -> bool:
+    """title_excludes match anywhere in the title, title_excludes_words only as whole
+    words: "Intern" must not drop "Internal Tools" or "International"."""
+    t = (title or "").lower()
+    return (any(str(x).lower() in t for x in disc.get("title_excludes") or [] if x)
+            or any(re.search(rf"(?<!\w){re.escape(str(w).lower())}(?!\w)", t) for w in disc.get("title_excludes_words") or [] if w))
+
+
 def _passes_basic(job: Job, disc: dict) -> bool:
     """Location + exclude filters — the cheap checks that need no description."""
-    title = job.title.lower()
-    excludes = [x.lower() for x in disc.get("title_excludes", []) if x]
-    if excludes and any(x in title for x in excludes):
+    if title_excluded(job.title, disc):
         return False
     locations = [l.lower() for l in disc.get("locations", []) if l]
     if locations and not _location_ok(job.location, locations):
@@ -478,58 +486,20 @@ def _discover_simple(boards: list[str], discovery_cfg: dict, fetch_fn) -> list[J
     return out
 
 
-# Defense / aerospace companies that require U.S. citizenship or a security
-# clearance (ITAR/EAR) — skipped when discovery.exclude_defense is on.
-# Edit config/defense_boards.txt to add/remove; this is the built-in baseline.
-DEFENSE_BOARDS = {
-    "anduril", "andurilindustries", "spacex", "shieldai", "shield-ai", "saronic",
-    "vannevar", "vannevarlabs", "relativity", "relativityspace", "rocketlab",
-    "rocketlabusa", "rocketlabnational", "planet", "planetlabs", "axiomspace",
-    "maxar", "redwire", "sierraspace", "sierranevada", "snc", "loftorbital",
-    "loft-orbital", "trueanomaly", "true-anomaly", "apex", "apexspace", "muon",
-    "muonspace", "capella", "capellaspace", "stokespace", "stoke-space", "ursamajor",
-    "ursamajortech", "ursa-major", "venusaerospace", "venus-aerospace", "epirus",
-    "hadrian", "palantir", "palantirtechnologies", "lockheed", "lockheedmartin",
-    "northrop", "northropgrumman", "raytheon", "rtx", "boeing", "generaldynamics",
-    "l3harris", "baesystems", "bae", "leidos", "saic", "boozallen", "boozallenhamilton",
-    "caci", "mantech", "peraton", "parsons", "v2x", "vectrus", "qinetiq",
-    "mercurysystems", "aerovironment", "skydio", "helsing", "castelion",
-    "chaosindustries", "machindustries", "firefly", "fireflyspace", "kratos",
-}
-# Title signals that a role itself requires citizenship/clearance (catches
-# defense roles at companies NOT in the blocklist). Title-only — description
-# export-control boilerplate is too common to filter on.
-DEFENSE_TITLE = ("itar", "ts/sci", "security clearance", "active clearance",
-                 "secret clearance", "top secret", "polygraph", "u.s. citizen",
-                 "us citizen required", "must be a u.s. citizen", "u.s. person",
-                 "clearance required", "cleared ", "ts clearance")
-
-
-def _is_defense(job: Job) -> bool:
-    if job.company.lower() in DEFENSE_BOARDS:
-        return True
-    t = (job.title or "").lower()
-    return any(s in t for s in DEFENSE_TITLE)
-
-
 def discover_all(cfg, max_age_hours: float | None = None) -> list[Job]:
     """Discover across every configured ATS: Greenhouse + Lever + Ashby.
-    Skips defense/aerospace companies (US-citizenship/clearance required) unless
-    discovery.exclude_defense is false."""
+    Leaves out what the defense filter can tell from company and title (job_filter.py);
+    the job post itself is checked just before applying."""
     disc = cfg.settings.get("discovery", {})
-    exclude_def = disc.get("exclude_defense", True)
-    extra = {b.lower() for b in (disc.get("defense_boards_extra") or [])}
-    blocked = (DEFENSE_BOARDS | extra) if exclude_def else set()
+    skip = JobFilter(cfg).quick_reason
 
     def keep(tokens):
-        return [t for t in tokens if t.lower() not in blocked]
+        return [t for t in tokens if not skip(t, "")]
 
     jobs = discover(keep(cfg.boards), disc, max_age_hours=max_age_hours)
     jobs += _discover_simple(keep(cfg.lever_boards), disc, fetch_lever_board)
     jobs += _discover_simple(keep(cfg.ashby_boards), disc, fetch_ashby_board)
-    if exclude_def:
-        before = len(jobs)
-        jobs = [j for j in jobs if not _is_defense(j)]
-        if before - len(jobs):
-            print(f"  (skipped {before - len(jobs)} defense/clearance-required role(s))")
-    return jobs
+    left = [j for j in jobs if not skip(j.company, j.title, j.company_name)]
+    if len(left) < len(jobs):
+        print(f"  (skipped {len(jobs) - len(left)} defense/clearance-required role(s))")
+    return left

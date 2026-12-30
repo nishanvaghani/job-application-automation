@@ -21,7 +21,8 @@ import time
 from datetime import datetime, timezone
 from urllib.parse import parse_qs, quote_plus, urlparse
 
-from .discover import _location_ok, clearly_foreign, names_us
+from .discover import Job, _location_ok, clearly_foreign, names_us, title_excluded
+from .job_filter import JobFilter
 from .question_answerer import _US_STATE_ABBR
 
 BASE = "https://my.greenhouse.io"
@@ -506,11 +507,14 @@ class MyGreenhouse:
             }""")
 
         title_kw = [str(k).lower() for k in (self.cfg.discovery("title_keywords", []) or [])]
-        title_excl = [str(x).lower() for x in (self.cfg.discovery("title_excludes", []) or [])]
+        disc = self.cfg.settings.get("discovery") or {}
         allow = [str(a).lower() for a in (self.cfg.discovery("locations", []) or [])]
         urls, seen, skip_loc, skip_fin = [], set(), 0, 0
         seen_hrefs: set[str] = set()
         n_cards = 0
+
+        skip = JobFilter(self.cfg).quick_reason
+        self.filtered = []
 
         def _absorb(cards) -> None:
             nonlocal skip_loc, skip_fin, n_cards
@@ -535,7 +539,7 @@ class MyGreenhouse:
                 # board-scan discover() path's _passes_basic) — "VP, Engineering"/
                 # "VP of Engineering" kept getting through even with "Vice
                 # President" excluded, since nothing here ever checked excludes.
-                if title_excl and any(x in title for x in title_excl):
+                if title_excluded(title, disc):
                     skip_fin += 1; continue
                 # The bare "engineer"/"developer" fallback below used to accept
                 # ANY discipline of engineer — "Mechanical Engineer", "Electrical
@@ -552,6 +556,10 @@ class MyGreenhouse:
                 if outside_us(tags, allow):
                     skip_loc += 1; continue
                 url = f"https://job-boards.greenhouse.io/{m.group(1)}/jobs/{m.group(2)}"
+                why = skip(m.group(1), c.get("title") or "")
+                if why:                     # takes no place among the max_jobs
+                    self.filtered.append((Job(m.group(1), m.group(2), (c.get("title") or "").strip(), ", ".join(tags), url, ""), why))
+                    continue
                 if url not in seen:
                     seen.add(url); urls.append(url)
 
@@ -588,5 +596,5 @@ class MyGreenhouse:
                 stable, prev = 0, len(seen_hrefs)
         print(f"  MyGreenhouse: {n_cards} position card(s) loaded")
         print(f"  MyGreenhouse: '{query}' → {len(urls)} US Softare job(s) "
-              f"(of {n_cards} cards; skipped {skip_loc} non-US, {skip_fin} non-software)")
+              f"(of {n_cards} cards; skipped {skip_loc} non-US, {skip_fin} non-software, {len(self.filtered)} by the job filter)")
         return urls[:max_jobs]

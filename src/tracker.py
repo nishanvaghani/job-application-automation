@@ -117,7 +117,8 @@ class Tracker:
         status, attempts = row
         if status == "dry_run" and self.retry_dry_run:
             return False
-        if status == "skipped_cooldown":    # a pause, not a decision: role_done() blocks it meanwhile
+        # A pause, not a decision: role_done() / the job filter block it meanwhile.
+        if status in ("skipped_cooldown", "skipped_defense"):
             return False
         return not (status in RETRYABLE and attempts < MAX_ATTEMPTS)
 

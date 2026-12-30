@@ -107,3 +107,17 @@ def test_a_random_form_id_in_the_text_is_ignored(tmp_path):
     s = LearnedAnswers(tmp_path / "l.json")
     s.save("Have you ever served in the military? Select one of the following: e23eaab5", "No")
     assert s.get("Have you ever served in the military? Select one of the following: 9de9d204") == "No"
+
+
+def test_the_length_shortcut_never_changes_a_similarity():
+    import random
+    from difflib import SequenceMatcher
+    from src.question_match import similarity
+    rnd = random.Random(7)
+    words = "do you now or will in the future require sponsorship to work us visa".split()
+    texts = ["", "a"] + [" ".join(rnd.choices(words, k=rnd.randint(1, 14))) for _ in range(120)]
+    for a in texts[:40]:
+        for b in texts:
+            for floor in (.4, .9):
+                r = SequenceMatcher(None, a, b).ratio()
+                assert similarity(a, b, floor) == (r if r >= floor else 0.0)

@@ -23,9 +23,11 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta
 
+from .choices import ChoiceAnswers, MultiOptions, split_choices  # noqa: F401 — used by the appliers
 from .followups import Above, is_followup, na_option, question_with_above
 from .llm import LLM, QuestionContext
 from .semantic_match_log import SemanticMatchLog
+from .serious import NEEDS_OK, ConfirmedAnswers, affirm, denial_kind, is_bad, says_no, serious_kind
 
 # Map a label to a profile.common_answers key by keyword patterns.
 COMMON_PATTERNS: list[tuple[str, list[str]]] = [
@@ -141,6 +143,14 @@ COMMON_PATTERNS: list[tuple[str, list[str]]] = [
                 "highest education"]),
     ("discipline", ["discipline", "field of study", "major", "area of study"]),
 ]
+
+# The profile answer for each kind of serious question (family_rule() has the third).
+_RULES = {"worked": "previously_employed", "criminal": "criminal_history"}
+
+_NTH_DEGREE_RE = re.compile(r"\b(?:first|second|third|fourth|1st|2nd|3rd|4th)[- ]degree\b")
+# "major" is also in "majority" and "a major cloud platform": only these ask for yours.
+_MAJOR_RE = re.compile(r"^\W*(?:\w+\W+)?majors?\b\W*(?:$|\(|in\b|or\b|and\b|field|area)|\byour (?:\w+ )?majors?\b"
+                       r"|\b(?:degree|college|university|academic|undergraduate|graduate|school) majors?\b")
 
 # Map a label to a standard profile field.
 STANDARD_PATTERNS: list[tuple[str, list[str]]] = [
@@ -501,11 +511,32 @@ class QuestionAnswerer:
         # its hit rate — self-contained (built from cfg.root, no new
         # constructor argument) so every existing caller gets this for free.
         self.semantic_log = SemanticMatchLog(cfg.root / "config" / "semantic_match_log.json")
+        # Your picks from one form's own choices: they win over every rule below.
+        self.choices = ChoiceAnswers(cfg.root / "config" / "choice_answers.json")
+        # Your answers to serious questions (see serious.py), each for one company.
+        self.confirmed = ConfirmedAnswers(cfg.root / "config" / "confirmed_answers.json")
 
     def _flag_guess(self, question: str, note: str, learnable: bool = True,
-                     options: list[str] | None = None) -> None:
+                     options: list[str] | None = None, must: bool = False) -> None:
+        """must: hold it even if you chose "Always guess this" for the question."""
         if self.flag_guess_cb:
-            self.flag_guess_cb(question, note, learnable=learnable, options=options)
+            self.flag_guess_cb(question, note, learnable=learnable, options=options, must=must)
+
+    # ------------------------------------------------------------------ serious questions
+    def _hold_serious_yes(self, label: str, answer: str, options, company: str) -> str:
+        """`answer`, held for you if it is a serious one ("Yes" to a criminal record) you didn't confirm for this company."""
+        if is_bad(label, answer, company) and not self.confirmed.get(label, company):
+            self._flag_guess(label, f"{label} (would answer '{answer[:40]}' {NEEDS_OK}", options=options, must=True)
+        return answer
+
+    def _spreads(self, label: str, answer: str, company: str) -> bool:
+        """May this answer be reused at other companies? Not a serious one."""
+        return not is_bad(label, answer, company)
+
+    def family_rule(self) -> str:
+        """What your profile says about relatives and friends at the company."""
+        return (str(self.common.get("conflict_relationship", "") or "").strip()
+                or self.from_custom("do you have any relatives currently employed by this company"))
 
     # ------------------------------------------------------------------ small gates
     def consent_answer(self, label: str, options) -> str | None:
@@ -737,6 +768,7 @@ class QuestionAnswerer:
         see is_why_company_question) to keep the store meaningful and correct.
         Idempotent — one entry per unique question."""
         if (cache and ftype in ("select", "textarea", "boolean") and answer and answer.strip()
+                and self._spreads(label, answer, company)
                 and not _is_literal_date(answer) and not _is_history_date_subfield(label)):
             try:
                 self.learned.save(label, answer.strip(), company)
@@ -1020,6 +1052,9 @@ class QuestionAnswerer:
             if na:
                 return na
         both = question_with_above(label, above)
+        pick = self.choices.get(both, options, company) if above.question else None
+        if pick:
+            return pick
         if above.question:      # without it we'd be saving an answer to half a question
             saved = self.learned.get(both, company, exact=True)
             if saved:
@@ -1048,12 +1083,33 @@ class QuestionAnswerer:
 
     def raw_answer(self, label: str, ftype: str, options, company: str, job_title: str,
                    above: Above | None = None) -> str:
+        """The answer BEFORE snapping (see _answer), with a serious "Yes" held for you."""
+        return self._hold_serious_yes(label, self._answer(label, ftype, options, company, job_title, above),
+                                      options, company)
+
+    def _answer(self, label: str, ftype: str, options, company: str, job_title: str,
+                above: Above | None = None) -> str:
         """The answer BEFORE snapping: standard -> common -> custom -> learned ->
         LLM -> ASK the user (and save). Returns "" only if all of those fail.
         Every resolved screening answer is recorded for reuse via record_qa."""
         # `above`: the question before this one on the form, for a follow-up to it.
         if above is not None and is_followup(label):
             return self._followup_answer(label, ftype, options, company, job_title, above)
+        kind, denies = serious_kind(label, company), denial_kind(label, company)
+        if kind or denies:
+            yours = self.confirmed.get(label, company)
+            if yours:
+                return yours
+            if denies:                      # "I have never been …": your "No" means "Yes" here
+                rule = self.family_rule() if denies == "family" else str(self.common.get(_RULES[denies], "") or "")
+                if rule:
+                    return affirm(options) if says_no(rule) else "No"
+            # Before the saved answers: a "Yes" given for one company was reused at others.
+            if kind == "family" and self.family_rule():
+                return self.family_rule()
+        pick = self.choices.get(label, options, company)
+        if pick:
+            return pick
         # "Employed with / employee of / affiliate of <applying company>?" → No
         # (you don't apply to your current employer). Runs first so it beats the general
         # "currently employed?" → Yes rule.
@@ -1099,7 +1155,7 @@ class QuestionAnswerer:
         # can't match a city name to Yes/No, so it forces a fresh LLM re-pick
         # EVERY occurrence (usually still landing on the right Yes/No by luck
         # of context, but never confidently — meaning it's flagged as a guess
-        # and re-appears in Needs Review every single time, even once already
+        # and re-appears in Needs You every single time, even once already
         # answered — audited 2026-07-31). standard_value runs BEFORE the
         # learned-answer check below, so — unlike from_profile — moving it
         # AFTER that check here (dyn_date/bot_check stay before it: neither
@@ -1110,6 +1166,10 @@ class QuestionAnswerer:
             learned_early = self.learned.get(label, company)
             if learned_early:
                 return learned_early
+        rule = str(self.common.get(_RULES.get(kind), "") or "")
+        if rule:
+            self.record_qa(label, ftype, rule, company)
+            return rule
         std = self.standard_value(label)
         if std is not None:
             return std
@@ -1146,7 +1206,7 @@ class QuestionAnswerer:
         # citizenship?" score low on character-level similarity despite
         # meaning the same thing) — plain fuzzy matching can't see past that,
         # which is exactly why the same handful of question TYPES kept coming
-        # back to Needs Review even after being answered many times over.
+        # back to Needs You even after being answered many times over.
         # Pull a few textually-related near-misses and ask the LLM once
         # whether any is genuinely the same question — cheap (a handful of
         # candidates, never a scan of the whole store) and self-reinforcing:
@@ -1166,6 +1226,8 @@ class QuestionAnswerer:
                 except Exception:  # noqa: BLE001 — stats logging must never break an apply
                     pass
                 if matched_answer:
+                    if not self._spreads(label, matched_answer, company):
+                        return matched_answer
                     self.learned.save(label, matched_answer, company)
                     return matched_answer
         # Keyword best-match answer bank — answers open-ended free-text questions
@@ -1205,14 +1267,16 @@ class QuestionAnswerer:
             except Exception:  # noqa: BLE001
                 ans = None
             if ans and ans.strip():
-                if not why_company and not _is_literal_date(ans.strip()):
+                if not self._spreads(label, ans, company):
+                    self.confirmed.save(label, ans, company)
+                elif not why_company and not _is_literal_date(ans.strip()):
                     self.learned.save(label, ans.strip(), company)
                 self.pending.remove_for(label, company)
                 return ans.strip()
         # Nobody could answer this and (if asked) the user didn't either — queue it
         # so an unattended run doesn't silently forget it (unless you've told
-        # Needs Review to always just guess this one — then don't keep
-        # re-nagging Blockers about it either). Answer later via
+        # Needs You to always just guess this one — then don't keep
+        # re-nagging you about it either). Answer later via
         # `--answer-pending`; the saved answer is then reused everywhere.
         if not self.skip_review.is_skipped(label):
             self.pending.add(label, options, company, job_title, ftype)
@@ -1222,7 +1286,12 @@ class QuestionAnswerer:
 
     def resolve(self, label: str, ftype: str, options, company: str, job_title: str,
                 above: Above | None = None) -> str:
-        val = self.raw_answer(label, ftype, options, company, job_title, above)
+        return self._hold_serious_yes(label, self._resolve(label, ftype, options, company, job_title, above),
+                                      options, company)
+
+    def _resolve(self, label: str, ftype: str, options, company: str, job_title: str,
+                 above: Above | None = None) -> str:
+        val = self._answer(label, ftype, options, company, job_title, above)
         if above is not None and is_followup(label):
             if not options or not val:
                 return val
@@ -1467,6 +1536,10 @@ class QuestionAnswerer:
                     r"\b(?:have you completed|do you have|did you complete|"
                     r"have you obtained|do you hold)\b.{0,20}\bdegree\b.{0,15}\bin\b", n):
                 continue
+            if key == "discipline" and not (_MAJOR_RE.search(n) and not _is_yes_no_options(options)):
+                pats = [p for p in pats if p != "major"]
+            if key == "degree":                 # "first-degree misdemeanor", "first-degree relatives"
+                n = _NTH_DEGREE_RE.sub(" ", n)
             if any(p in n for p in pats):
                 return str(self.common.get(key, "") or "")
         return ""

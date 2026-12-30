@@ -42,14 +42,17 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from .discover import age_hours, clearly_foreign, discover_all
+from . import discover as discovery
+from .job_filter import JobFilter, company_id
 from .learned import LearnedAnswers
+from .needs_you import answer_card, build as build_needs
 from .answer_bank import AnswerBank
+from .auto_send import AutoSend
 from .documents import DocumentRegistry
 from .match import score_match
 from .profile_edit import custom_id, update_answer
-from .pending import PendingQuestions, _normkey
-from .question_answerer import QuestionAnswerer
-from .question_match import same_question, similarity
+from .pending import PendingQuestions
+from .question_answerer import MultiOptions, QuestionAnswerer
 from .reality_check import RealityChecker
 from .records import RecordStore
 from .tracker import Tracker, role_key, REACHED_ATS, has_title
@@ -77,6 +80,7 @@ STATUS_META = {
     "skipped_captcha": ("Skipped: captcha", "muted"), "skipped_no_form": ("Skipped: no form", "muted"),
     "skipped_unavailable": ("Skipped: gone", "muted"), "skipped_irrelevant": ("Skipped: off-target", "muted"),
     "skipped_location": ("Skipped: outside US", "muted"),
+    "skipped_defense": ("Skipped: defense", "muted"),
     "skipped_duplicate": ("Duplicate", "muted"),
     "skipped_cooldown": ("Cooldown", "muted"),
     "error": ("Error", "err"),
@@ -168,6 +172,7 @@ def _ts_ago(ts: str) -> str:
 
 _BOARD_HOSTS = ("greenhouse.io", "lever.co", "ashbyhq.com")
 MAX_BODY = 5_000_000        # bytes; the largest real request (an extension batch) is far smaller
+MAX_ANSWER = 20_000         # characters; matching a longer one against a form's choices takes too long
 
 
 def _is_board_url(url: str) -> bool:
@@ -249,22 +254,31 @@ class Engine:
         self.status: dict[str, dict] = {}
         self.submit_mode: dict[str, str] = {}   # job_key -> "dry"|"submit"|"default"
         self._manual: set[str] = set()          # job_keys you retried by hand
+        self.job_filter = JobFilter(cfg)
         self.q: "queue.Queue" = queue.Queue()
         self.learned = LearnedAnswers(cfg.root / "config" / "learned_answers.json")
         self.answer_bank = AnswerBank(cfg.root / "config" / "answer_bank.yaml")
         self.profile_qa = _profile_answers(getattr(cfg, "profile", {}) or {})
-        # Blockers view: every unknown question the bot ever hit (already written by
-        # apply.py's _raw_answer() whenever nothing — profile, cache, LLM, live ask —
-        # could answer it). Not `self.pending` — that's the single live ask below.
+        # Every unknown question the bot ever hit (written by apply.py's
+        # _raw_answer() whenever nothing could answer it). Not `self.pending` — that's
+        # the single live ask below. Shown on the "Needs You" page: see needs_you().
         self.pending_q = PendingQuestions(cfg.root / "config" / "pending_questions.json")
         # Guessed (low-confidence) answers, one entry per application — the
-        # "Needs Review" panel. Written by apply.py/lever.py/ashby.py whenever
+        # "Needs You" page. Written by apply.py/lever.py/ashby.py whenever
         # a guess holds an application as dry_run; same file, so this instance
         # sees entries added by any apply worker.
         self.review_q = ReviewQueue(cfg.root / "config" / "review_queue.json")
-        # "Always guess this" list, set from the Needs Review panel — see apply.py's
+        # "Always guess this" list, set from the "Needs You" page — see apply.py's
         # _flag_guess(). Same file, so every apply worker's instance sees it.
         self.skip_review = SkippedQuestions(cfg.root / "config" / "skipped_review.json")
+        self.brain = QuestionAnswerer(cfg, llm, self.learned, self.pending_q, self.answer_bank, self.skip_review)
+        self._needs: tuple = (None, {})
+        self._needs_lock = threading.Lock()
+        self._needs_busy = threading.Event()
+        self._answer_lock = threading.Lock()    # one answer at a time: see answer_need()
+        self._send_lock = threading.Lock()
+        self.auto = AutoSend(cfg.root / "config" / "auto_send.json",
+                             lambda: {a["id"] for a in self.needs_you()["ready"]}, self.send_held)
         # In-memory only — resets on restart, on purpose. This is a "what did I
         # just answer" feed for THIS run, not a permanent record (learned_answers.json
         # already is that); see log_saved_answer()/session_log.
@@ -447,25 +461,30 @@ class Engine:
             # company + req-id, so this skips cross-source duplicates before we ever
             # open them (the apply worker also re-checks, incl. company+title).
             import re as _re
-            harvested = len(urls)
+            self.record_filtered(mg.filtered, source="mygreenhouse")
             tracker = Tracker(self.db, retry_dry_run=self.cfg.auto_submit)
 
-            def _already(u: str) -> bool:
+            def _key(u: str) -> str:
                 m = _re.search(r"greenhouse\.io/([\w.-]+)/jobs/(\d+)", u)
-                return bool(m) and tracker.already_handled(f"{m.group(1)}:{m.group(2)}")
+                return f"{m.group(1)}:{m.group(2)}" if m else ""
 
-            urls = [u for u in urls if not _already(u)]
+            held = self.held_by_filter()        # skipped earlier because of the job post
+            allowed = [u for u in urls if _key(u) not in held]
+            n_filtered = len(mg.filtered) + len(urls) - len(allowed)
+            filtered = f" {n_filtered} skipped by your job filter." if n_filtered else ""
+            harvested = len(allowed)
+            urls = [u for u in allowed if not tracker.already_handled(_key(u))]
             dupes = harvested - len(urls)
             if not urls:
                 self.mygh_msg = (
                     f"Signed in — {harvested} job(s) for '{query}', but all were already "
                     f"applied. Nothing new to queue." if harvested
-                    else f"Signed in, but found 0 jobs for '{query}'.")
+                    else f"Signed in, but found 0 jobs for '{query}'.") + filtered
                 self.mygh_state = "done"
                 return
             n = self.enqueue_urls(urls, submit_mode, source="mygreenhouse")
             extra = f" ({dupes} already-applied skipped)" if dupes else ""
-            self.mygh_msg = f"✓ Queued {n} new MyGreenhouse job(s) for '{query}'{extra} — applying below."
+            self.mygh_msg = f"✓ Queued {n} new MyGreenhouse job(s) for '{query}'{extra} — applying below.{filtered}"
             self.mygh_state = "done"
         except SearchFilterError as exc:
             self.mygh_msg = f"{exc} Nothing was queued."
@@ -487,6 +506,7 @@ class Engine:
             self._pending_answer = None
             self._pending_event.clear()
             self.pending = {"question": question, "options": list(options or []),
+                            "multi": isinstance(options, MultiOptions),
                             "company": company, "role": role, "ts": time.time()}
             print(f"\n  ❓ Need your answer in the dashboard for {company}: \"{question}\"")
             got = self._pending_event.wait(timeout=self._ask_timeout)
@@ -504,12 +524,93 @@ class Engine:
         self._pending_event.set()
         return True
 
-    def log_saved_answer(self, source: str, question: str, answer: str, company: str = "") -> None:
-        """Record a Blockers/Needs Review save to the in-session feed (see
+    def needs_you(self) -> dict:
+        """The "Needs You" page (see needs_you.py), worked out again only when one of
+        its files or the sent applications changed."""
+        stores = (self.pending_q, self.review_q, self.skip_review, self.learned, self.brain.choices, self.brain.confirmed)
+
+        def stamp(store):
+            try:
+                st = store.path.stat()
+                return st.st_mtime_ns, st.st_size, st.st_ino
+            except OSError:
+                return None
+        with self._needs_lock:
+            reached = frozenset(r["url"] for r in _history(self.cfg.root / "applied.sqlite3")
+                                if r.get("status") in REACHED_ATS)
+            key = (*map(stamp, stores), reached)
+            if self._needs[0] != key:
+                self._needs = (key, build_needs(self.pending_q, self.review_q, self.skip_review, self.brain, reached))
+            return self._needs[1]
+
+    def answer_need(self, card_id: str, answer: str) -> dict:
+        """Save your answer to a question on the "Needs You" page. The applications it was
+        the last open question of are sent after a short wait (see auto_send.py)."""
+        with self._answer_lock:
+            before = self.needs_you()["questions"]
+            card = next((c for c in before if c["id"] == card_id), None)
+            if card is None:
+                return {"ok": False, "error": "This question is no longer open. Reload the page."}
+            out = answer_card(card, answer, self.pending_q, self.brain)
+            if not out["ok"]:
+                return out
+            after = self.needs_you()
+            were_open = {a["id"] for c in before for a in c["apps"]}
+            done = {a["id"]: a for a in after["ready"] if a["id"] in were_open}
+            started = self.auto.schedule(done) if done and self.auto.on else []
+        self.log_saved_answer(card["question"], out["answer"], card["company"])
+        left: dict[str, set] = {}
+        for c in after["questions"]:
+            for a in c["apps"]:
+                left.setdefault(a["id"], set()).add(c["id"])
+        mine = {a["id"]: a for a in card["apps"]}
+        return {**out, "sending": [{k: done[i][k] for k in ("id", "company", "role")} for i in started],
+                "left": [{"company": a["company"], "n": len(left[i])} for i, a in mine.items() if i in left]}
+
+    def send_held(self, ident: str) -> dict:
+        """Queue a held application to be filled in again and submitted for real."""
+        with self._send_lock:
+            item = next((it for it in self.review_q.list() if it.get("id") == ident), None)
+            if item is None:
+                return {"ok": False, "error": "That is no longer on this page. Reload it."}
+            url = item.get("url", "")
+            if self._job_link(url) is None:
+                return {"ok": False, "error": "This link isn't a job the bot knows."}
+            if not self.enqueue_urls([url], "submit", manual=True) and not any(
+                    w.get("url") == url for w in self.waiting()):
+                return {"ok": False, "error": "This job couldn't be opened. It stays here."}
+            self.review_q.remove(ident)
+            self.auto.undo([ident])
+            return {"ok": True}
+
+    def needs_page(self) -> dict:
+        d = self.needs_you()
+        ready = {a["id"] for a in d["ready"]}
+        return {**d, "auto_send": self.auto.on, "sending": {k: v for k, v in self.auto.waiting().items() if k in ready},
+                "send_notes": {k: v for k, v in dict(self.auto.notes).items() if k in ready}}
+
+    def needs_counts(self) -> dict:
+        """How much is waiting, for /api/status. That is asked every 3 seconds and must not
+        wait a second for the full page: it gets the last count while a new one is made."""
+        if self._needs[0] is None:
+            self.needs_you()
+        elif not self._needs_busy.is_set():
+            self._needs_busy.set()
+
+            def work():
+                try:
+                    self.needs_you()
+                finally:
+                    self._needs_busy.clear()
+            threading.Thread(target=work, daemon=True).start()
+        return {k: len(self._needs[1][k]) for k in ("questions", "ready")}
+
+    def log_saved_answer(self, question: str, answer: str, company: str = "") -> None:
+        """Record a save on the "Needs You" page to the in-session feed (see
         session_log) so the user can see, at a glance, what got saved during
         THIS run without hunting through learned_answers.json."""
         self.session_log.append({
-            "ts": time.time(), "source": source, "question": question,
+            "ts": time.time(), "question": question,
             "answer": answer, "company": company,
         })
 
@@ -549,6 +650,7 @@ class Engine:
                     "boards": self.nboards, "board_counts": self.board_counts,
                     "scanned_at": "scanning…"}
         prev_status = self._prev_statuses()       # job_key -> last DB status
+        held = self.held_by_filter()
         applied_roles = self._applied_roles()     # company+title already applied
         ats_set = {a for a in (ats or []) if a} or None
         ql, locl = q.lower().strip(), loc.lower().strip()
@@ -577,6 +679,8 @@ class Engine:
                 if st in DONE or (st is None and prev in DONE):
                     continue
                 if st is None and prev in SKIP:
+                    continue
+                if j.key in held and st not in ("queued", "applying"):
                     continue
             if ats_set and j.ats not in ats_set:
                 continue
@@ -633,6 +737,63 @@ class Engine:
         except sqlite3.OperationalError:
             pass
         return out
+
+    # --- the job filter ----------------------------------------------------------
+    def filter_skips(self) -> list[dict]:
+        """Every job the job filter skipped, newest first."""
+        try:
+            con = sqlite3.connect(str(self.db))
+            try:
+                rows = con.execute("SELECT job_key, company, title, url, detail, COALESCE(company_name, ''), ts "
+                                   "FROM applications WHERE status = 'skipped_defense' ORDER BY ts DESC, rowid DESC").fetchall()
+            finally:
+                con.close()
+        except sqlite3.OperationalError:
+            return []
+        return [{"key": k, "token": c or "", "company": n or c or "", "title": t or "", "url": u or "", "why": d or "", "ts": ts}
+                for k, c, t, u, d, n, ts in rows]
+
+    def held_by_filter(self) -> set:
+        """job_keys skipped earlier that today's settings still skip."""
+        skips = self.filter_skips()
+        still = self.job_filter.still_skipping() if skips else None
+        return {r["key"] for r in skips if still(r["token"], r["title"], r["why"], r["company"])}
+
+    def record_filtered(self, skipped, source: str = "boards") -> None:
+        """List jobs a search left out. A job with any earlier result keeps it."""
+        known = self._prev_statuses()
+        for job, why in skipped:
+            if job.key not in known:
+                job.source = source
+                with self._db_lock:
+                    self._tracker.record(job, "skipped_defense", why)
+
+    def filter_page(self) -> dict:
+        f = self.job_filter
+        rows = _history(self.db)
+        names = {(r["company_name"] or r["company"] or "").strip() for r in rows}
+        skips = self.filter_skips()
+        real = {company_id(r["company"]): r["company_name"] for r in reversed(rows)       # newest wins
+                if r["company_name"] and r["company_name"] != r["company"]}
+        companies = [c if c["yours"] else {**c, "name": real.get(c["id"], c["name"])} for c in f.companies()]
+        companies.sort(key=lambda c: (not c["yours"], c["name"].lower()))
+        return {"on": f.on, "read": f.read, "damaged": f.damaged, "companies": companies, "total": len(skips),
+                "skipped": skips[:100], "known": sorted((n for n in names if n), key=str.lower)[:2000]}
+
+    def change_filter(self, data: dict) -> dict:
+        act, f = data.get("action"), self.job_filter
+        company = data.get("company") or ""
+        if act == "block" and (not any(c.isalnum() for c in company) or len(company) > 80):
+            return {"ok": False, "error": "Type a company name (at most 80 characters)."}
+        if act in ("block", "unblock"):
+            ok = getattr(f, act)(company)
+        elif act == "set" and isinstance(data.get("on"), bool):
+            ok = f.set(data.get("key"), data["on"])
+        else:
+            return {"ok": False, "error": "Unknown change."}
+        if ok:
+            self.request_refresh()
+        return {"ok": ok}
 
     def _applied_roles(self, statuses=REACHED_ATS, except_key: str = "") -> set:
         """company+title (role_key) applied within the dedup window (dedup_window_days,
@@ -831,6 +992,13 @@ class Engine:
                     with self._db_lock:
                         self._tracker.record(job, "skipped_location", why)
                     self._set(job.key, "skipped_location", why, job)
+                    continue
+                why = None if job.key in self._manual else self.job_filter.reason(
+                    job, fetch=(lambda: discovery.fetch_job(job.company, job.job_id)) if job.ats == "greenhouse" else None)
+                if why:
+                    with self._db_lock:
+                        self._tracker.record(job, "skipped_defense", why)
+                    self._set(job.key, "skipped_defense", why, job)
                     continue
                 self._set(job.key, "applying", f"opening Chrome… ({mode})", job)
                 try:
@@ -1060,29 +1228,6 @@ def _is_file(p: Path) -> bool:
         return False
 
 
-def _sync_clear_review(engine, question: str, threshold: float = 0.9) -> None:
-    """Clear every Needs Review guess that matches `question` — Blockers and
-    Needs Review are two different views onto the same underlying problem (an
-    unanswered/guessed screening question), and the same question is often
-    worded slightly differently between two ATS portals ("U.S. Citizen" vs
-    "US citizen"). Answering it in EITHER place shouldn't leave a near-
-    duplicate sitting unresolved in the other, so this matches fuzzily by
-    normalized key — same normalization + threshold LearnedAnswers already
-    uses to decide two questions are "the same" — not exact text."""
-    key = _normkey(question)
-    if not key:
-        return
-    to_resolve = []
-    for it in engine.review_q.list():
-        for g in it.get("guesses", []):
-            gkey = _normkey(g.get("question", ""))
-            if gkey and (gkey == key or (similarity(key, gkey, threshold) and same_question(
-                    key, gkey, question, g.get("question", "")))):
-                to_resolve.append((it["id"], g["question"]))
-    for item_id, gq in to_resolve:
-        engine.review_q.resolve_guess(item_id, gq)
-
-
 # ----------------------------------------------------------------------- server
 def serve(cfg, llm, port: int = 8000) -> None:
     engine = Engine(cfg, llm)
@@ -1193,8 +1338,7 @@ def serve(cfg, llm, port: int = 8000) -> None:
                             "mygh_history_html": _history_rows_html(mygh_rows, show_location=True),
                             "pending": engine.pending, "learned": len(engine.learned),
                             "boards": engine.nboards,
-                            "blockers": len(engine.pending_q),
-                            "review": len(engine.review_q),
+                            **engine.needs_counts(),
                             "interviews": len(interviews),
                             "offers": sum(1 for i in interviews if i.get("outcome") == "offer"),
                             "visa": len(engine.visa.list()),
@@ -1213,15 +1357,16 @@ def serve(cfg, llm, port: int = 8000) -> None:
                     items += engine.answer_bank.all()
                 except Exception:  # noqa: BLE001
                     pass
+                items += [{**it, "source": "choice"} for it in engine.brain.choices.all()]
+                items += [{**it, "source": "confirmed"} for it in engine.brain.confirmed.all()]
                 items += engine.profile_qa
                 self._json({"items": items})
                 return
-            if self.path.startswith("/api/blockers"):
-                self._json({"items": engine.pending_q.list()})
+            if self.path.startswith("/api/needs-you"):
+                self._json(engine.needs_page())
                 return
-            if self.path.startswith("/api/review"):
-                self._json({"items": engine.review_q.list(),
-                            "skipped": engine.skip_review.list()})
+            if self.path.startswith("/api/job-filter"):
+                self._json(engine.filter_page())
                 return
             if self.path.startswith("/api/session_log"):
                 self._json({"items": list(reversed(engine.session_log))})
@@ -1302,10 +1447,14 @@ def serve(cfg, llm, port: int = 8000) -> None:
                 _checked(data, keys=list, urls=list, fields=(dict, list), options=list,
                          **dict.fromkeys(("match", "question", "answer", "action", "kind", "id", "key",
                                           "submit", "filename", "query", "company", "job_title"), str))
+                if len(data.get("answer") or "") > MAX_ANSWER:
+                    raise BadRequest(f"this answer is too long (at most {MAX_ANSWER:,} characters)")
                 if not all(isinstance(k, str) for k in data.get("keys") or []):
                     raise BadRequest("keys must be text")
                 if self.path in ("/api/records", "/api/documents"):
                     _checked(data, fields=dict)
+                if self.path in ("/api/job-filter", "/api/needs-you"):
+                    _checked(data, on=bool)
             except RecursionError:
                 self._json({"error": "the body is nested too deeply"}, 400)
                 return
@@ -1313,6 +1462,39 @@ def serve(cfg, llm, port: int = 8000) -> None:
                 self._json({"error": str(exc)}, 400)
                 return
             self._guarded(self._post, data)
+
+        def _needs_you(self, data: dict) -> dict:
+            """One click on the "Needs You" page. `id` names a question or a held application."""
+            act, ident = data.get("action"), data.get("id", "")
+            if act == "unguess":
+                return {"ok": engine.skip_review.remove(data.get("key", ""))}
+            keys = data.get("keys") or []
+            if act == "undo":
+                return {"ok": engine.auto.undo(keys)}
+            if act == "auto" and isinstance(data.get("on"), bool):
+                return {"ok": engine.auto.switch(data["on"])}
+            if act == "send_all":
+                ready = {a["id"] for a in engine.needs_you()["ready"]}
+                engine.auto.undo(keys)                      # you clicked: no need to wait
+                n = len(engine.auto.schedule([k for k in keys if k in ready], 0, auto=False))
+                return {"ok": n > 0, "n": n}
+            if act == "answer":
+                return engine.answer_need(ident, data.get("answer", ""))
+            if act in ("guess", "skip"):
+                card = next((c for c in engine.needs_you()["questions"] if c["id"] == ident), None)
+                if card is None:
+                    return {"ok": False, "error": "This question is no longer open. Reload the page."}
+                if act == "guess" and card["confirm"]:
+                    return {"ok": False, "error": "This one can't be guessed. Answer it, or dismiss the application."}
+                if act == "guess" and not engine.skip_review.add(card["question"]):
+                    return {"ok": False}
+                return {"ok": all([engine.pending_q.remove(k) for k in card["keys"]])}
+            item = next((it for it in engine.review_q.list() if it.get("id") == ident), None)
+            if item and act == "dismiss":
+                return {"ok": engine.review_q.remove(ident)}
+            if item and act == "send":
+                return engine.send_held(ident)
+            return {"ok": False, "error": "That is no longer on this page. Reload it."}
 
         def _post(self, data: dict) -> None:
             if self.path == "/api/apply":
@@ -1325,6 +1507,9 @@ def serve(cfg, llm, port: int = 8000) -> None:
             if self.path == "/api/answer":
                 ok = engine.answer_pending(data.get("question", ""), data.get("answer", ""))
                 self._json({"ok": ok})
+                return
+            if self.path == "/api/job-filter":
+                self._json(engine.change_filter(data))
                 return
             if self.path == "/api/expand-boards":
                 started = engine.start_expand()
@@ -1359,6 +1544,10 @@ def serve(cfg, llm, port: int = 8000) -> None:
                 match = data.get("match", "")
                 if match.startswith("profile:"):
                     store = None                       # edited via /api/profile-answer
+                elif match.startswith("choice:"):
+                    store = engine.brain.choices
+                elif match.startswith("confirm:"):
+                    store = engine.brain.confirmed
                 elif match.startswith("bank:"):
                     store = engine.answer_bank
                 else:
@@ -1382,66 +1571,8 @@ def serve(cfg, llm, port: int = 8000) -> None:
                 except (ValueError, OSError) as exc:
                     self._json({"ok": False, "error": str(exc)}, 400)
                 return
-            if self.path == "/api/blockers":
-                match, act = data.get("match", ""), data.get("action")
-                item = next((it for it in engine.pending_q.list() if it.get("match") == match), None)
-                ok = False
-                if item and act == "resolve":
-                    ans = (data.get("answer") or "").strip()
-                    if ans:
-                        question = item.get("question", "")
-                        company = (item.get("companies") or [""])[0]
-                        ok = engine.learned.save(question, ans, company)
-                        if ok:
-                            engine.pending_q.remove(match)
-                            _sync_clear_review(engine, question)
-                            engine.log_saved_answer("blockers", question, ans, company)
-                elif item and act == "skip":
-                    ok = engine.pending_q.remove(match)
-                self._json({"ok": ok, "count": len(engine.pending_q)})
-                return
-            if self.path == "/api/review":
-                act = data.get("action")
-                # Question-level actions: the SAME question is often asked, verbatim,
-                # by many held applications (visa status, GPA, location…) — resolve
-                # or skip it ONCE and it clears every application waiting on it,
-                # instead of repeating the same fix per application.
-                if act == "unskip":
-                    ok = engine.skip_review.remove(data.get("key", ""))
-                    self._json({"ok": ok, "count": len(engine.review_q)})
-                    return
-                if act in ("resolve_question", "skip_question"):
-                    question = data.get("question", "")
-                    ok = False
-                    if question and (act == "skip_question" or (data.get("answer") or "").strip()):
-                        if act == "resolve_question":
-                            ans = data.get("answer", "").strip()
-                            ok = engine.learned.save(question, ans, "")
-                            if ok:
-                                engine.log_saved_answer("review", question, ans)
-                        else:
-                            ok = engine.skip_review.add(question)
-                        if ok:
-                            engine.pending_q.remove_for(question, "")
-                            _sync_clear_review(engine, question)
-                    self._json({"ok": ok, "count": len(engine.review_q)})
-                    return
-                # Per-application actions (retry / dismiss one held application).
-                item_id = data.get("id", "")
-                item = next((it for it in engine.review_q.list() if it.get("id") == item_id), None)
-                ok = False
-                if item and act == "dismiss":
-                    ok = engine.review_q.remove(item_id)
-                elif item and act == "retry":
-                    url = item.get("url", "")
-                    if engine._job_link(url) is None:
-                        self._json({"ok": False, "error": "This link isn't a job the bot knows.",
-                                    "count": len(engine.review_q)})
-                        return
-                    engine.enqueue_urls([url], data.get("submit", "submit"), manual=True)
-                    engine.review_q.remove(item_id)
-                    ok = True
-                self._json({"ok": ok, "count": len(engine.review_q)})
+            if self.path == "/api/needs-you":
+                self._json(self._needs_you(data))
                 return
             if self.path == "/api/reality/refresh":
                 engine.request_reality_refresh()
@@ -1482,7 +1613,7 @@ def serve(cfg, llm, port: int = 8000) -> None:
                 # "ask me" prompt (that would hang the whole page's fill behind
                 # ONE unanswerable question) — unknowns fall straight through to
                 # the guess+pending-queue path instead, same as an unattended
-                # CLI run, and show up in the dashboard's Blockers panel.
+                # CLI run, and show up on the dashboard's "Needs You" page.
                 qa = QuestionAnswerer(
                     cfg, engine.llm, engine.learned, engine.pending_q, engine.answer_bank,
                     engine.skip_review, ask_fn=None,
@@ -1497,7 +1628,7 @@ def serve(cfg, llm, port: int = 8000) -> None:
                     options = f.get("options") or None
                     guessed = False
 
-                    def _mark_guess(question, note, learnable=True, options=None):
+                    def _mark_guess(question, note, **_):
                         nonlocal guessed
                         guessed = True
                     qa.flag_guess_cb = _mark_guess
@@ -1740,6 +1871,9 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
 .live-when{font-size:10.5px;color:var(--tx-dim)}
 
 .review-group{margin-bottom:16px}
+.need-group h3{font-size:16px;margin:0 0 10px}.need-group+.need-group{margin-top:26px}
+.need-sending{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;border-left:3px solid var(--brand)}
+.need-above{border-left:3px solid var(--line-2);padding:2px 0 2px 10px;margin-bottom:10px;overflow-wrap:anywhere}
 .review-group summary{cursor:pointer;font-size:var(--t-xs);color:var(--tx-mut);font-weight:600;list-style:revert}
 .review-group summary:hover{color:var(--tx)}
 .review-apps{display:flex;flex-direction:column;gap:8px;margin-top:10px}
@@ -1822,6 +1956,10 @@ tr.approw[onclick]{cursor:pointer}tr.approw[onclick]:hover td{background:var(--s
 .flabel{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--tx-dim);width:74px;flex:none}
 .chip{background:var(--surface-2);border:1px solid var(--line);color:var(--tx);padding:7px 13px;
   border-radius:var(--r-pill);cursor:pointer;font-size:var(--t-xs);font-weight:600}
+.jf-switch{display:flex;gap:12px;align-items:flex-start;padding:8px 0;cursor:pointer}
+.jf-switch input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--brand);flex:none}
+.jf-row{display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:11px 0;border-top:1px solid var(--line);color:var(--tx);font-size:var(--t-sm)}
+.jf-row:first-child{border-top:0}.jf-row>div{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}.jf-row .btn{flex:none}
 .chip:hover{border-color:var(--line-2)}.chip.on{background:var(--brand);color:#fff;border-color:transparent}
 input.in,select.in,.in{padding:8px 12px;background:var(--surface);border:1px solid var(--line);
   border-radius:var(--r-md);color:var(--tx);font-size:var(--t-sm);font-family:var(--font)}
@@ -1856,10 +1994,8 @@ select.in{cursor:pointer}
         <span class=ico>&#128203;</span><span class=nav-label>Applications</span><span class=badge id=nb-apps>0</span></button>
       <button class="nav-item" data-view=interviews onclick="showView('interviews')">
         <span class=ico>&#127908;</span><span class=nav-label>Interviews</span><span class=badge id=nb-interviews>0</span></button>
-      <button class="nav-item" data-view=blockers onclick="showView('blockers')">
-        <span class=ico>&#9888;</span><span class=nav-label>Blockers</span><span class=badge id=nb-blockers>0</span></button>
-      <button class="nav-item" data-view=review onclick="showView('review')">
-        <span class=ico>&#128064;</span><span class=nav-label>Needs Review</span><span class=badge id=nb-review>0</span></button>
+      <button class="nav-item" data-view=needs onclick="showView('needs')">
+        <span class=ico>&#128064;</span><span class=nav-label>Needs You</span><span class=badge id=nb-needs>0</span></button>
       <div class=nav-group-label>Assets</div>
       <button class="nav-item" data-view=resumes onclick="showView('resumes')">
         <span class=ico>&#128196;</span><span class=nav-label>Resume Versions</span><span class=badge id=nb-resumes>0</span></button>
@@ -1872,6 +2008,8 @@ select.in{cursor:pointer}
         <span class=ico>&#128161;</span><span class=nav-label>Answer Brain</span><span class=badge id=nb-answers>0</span></button>
       <button class="nav-item" data-view=visa onclick="showView('visa')">
         <span class=ico>&#9992;</span><span class=nav-label>Visa Tracker</span><span class=badge id=nb-visa>0</span></button>
+      <button class="nav-item" data-view=filters onclick="showView('filters')">
+        <span class=ico>&#128683;</span><span class=nav-label>Job Filters</span></button>
     </nav>
     <div class=sidebar-foot><button class=collapse-btn onclick=toggleSidebar()>&#8249; <span class=collapse-label>Collapse</span></button></div>
   </aside>
@@ -2091,23 +2229,20 @@ select.in{cursor:pointer}
         </div>
       </div>
 
-      <div class=view id=view-blockers>
-        <div class=sec-head><div class=sec-title>Blockers</div><div class=sec-note>Form fields that stopped an application &mdash; answer once, reused everywhere</div></div>
-        <div id=blockersList></div>
-        <div class=sec-head style="margin-top:18px"><div class=sec-title>Saved this session</div><div class=sec-note>Answers you just saved, most recent first &mdash; resets when the dashboard restarts</div></div>
-        <div id=sessionLogBlockers></div>
-      </div>
-
-      <div class=view id=view-review>
-        <div class=sec-head><div class=sec-title>Needs Review</div><div class=sec-note>Guessed answers, grouped by question &mdash; fix once and it applies to every held application asking it</div></div>
-        <div id=reviewSkipped style="margin-bottom:14px"></div>
-        <div class=filterbar id=reviewStats style="margin-bottom:12px"></div>
+      <div class=view id=view-needs>
+        <div class=sec-head><div class=sec-title>Needs You</div><div class=sec-note>Questions of one application are together. It is sent only after you answered the last of them.</div></div>
         <div class=filterbar style="margin-bottom:14px">
-          <input class=in id=reviewq placeholder="filter question or company…" oninput=filterReview() style="max-width:280px">
+          <span class=seg id=needstabs><button data-t=questions class=on onclick="needsTab('questions')">Questions</button><button data-t=ready onclick="needsTab('ready')">Ready to send</button></span>
+          <input class=in id=needsq placeholder="filter question or company…" oninput=filterNeeds() style="max-width:280px">
+          <label class=sec-note style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type=checkbox id=autosend
+            onchange="setAutoSend(this)"> Send automatically after my last answer</label>
         </div>
-        <div id=reviewList></div>
+        <div id=sending role=status></div>
+        <div id=needsList></div>
+        <div id=readyList hidden></div>
+        <div id=alwaysList style="margin-top:18px"></div>
         <div class=sec-head style="margin-top:18px"><div class=sec-title>Saved this session</div><div class=sec-note>Answers you just saved, most recent first &mdash; resets when the dashboard restarts</div></div>
-        <div id=sessionLogReview></div>
+        <div id=sessionLog></div>
       </div>
 
       <div class=view id=view-resumes>
@@ -2146,7 +2281,8 @@ select.in{cursor:pointer}
         <div class="card card-pad" style="margin-bottom:16px">
           <div class=qa-note><b>Every question you've answered</b>, in one place &mdash;
             <span style="color:var(--ok)">Bank</span> (your reviewed answers &middot; answer_bank.yaml),
-            <span style="color:var(--info)">Saved</span> (learned while applying), and
+            <span style="color:var(--info)">Saved</span> (learned while applying),
+            <span style="color:var(--info)">Form choice</span> (your pick where a form offers its own list), and
             <span style="color:var(--warn)">Profile</span> (fixed answers like sponsorship/country/state &middot; read-only).
             Edit the wording or delete a bad one; reused automatically on similar future questions.</div>
           <div class=filterbar style="margin-top:10px">
@@ -2157,6 +2293,37 @@ select.in{cursor:pointer}
         <div class=card style="overflow-x:auto">
         <table><thead><tr><th style=width:34%>Question</th><th>Answer (editable)</th><th></th></tr></thead>
         <tbody id=learnedb><tr><td colspan=3 class=emptycell>Click "Load saved answers" to view and edit them.</td></tr></tbody></table>
+        </div>
+      </div>
+
+      <div class=view id=view-filters>
+        <div class=sec-head><div class=sec-title>Job Filters</div>
+          <div class=sec-note>Skips jobs that need a clearance, US citizenship or &ldquo;U.S. person&rdquo; status</div></div>
+        <div class="card card-pad" id=jfdamaged role=alert style="display:none;margin-bottom:16px;border-left:3px solid var(--warn)">
+          <b>The settings file is damaged.</b> Your last saved settings are still used, but changes can't be saved until
+          config/job_filter.json is repaired or deleted. Deleting it resets this page.</div>
+        <div class="card card-pad" style="margin-bottom:16px">
+          <label class=jf-switch><input type=checkbox id=jfon onchange="setFilter('on',this)">
+            <span><b>Skip these jobs</b><br><span class=sec-note>Off: nothing on this page is used and every job is applied to.</span></span></label>
+          <label class=jf-switch><input type=checkbox id=jfread onchange="setFilter('read',this)">
+            <span><b>Read each job post before applying</b><br><span class=sec-note>Skips it only when the post clearly requires one of them.
+              &ldquo;Clearance is a plus&rdquo; still goes through.</span></span></label>
+        </div>
+        <div class="card card-pad" style="margin-bottom:16px">
+          <div class=sec-title style="font-size:15px;margin-bottom:4px">Blocked companies <span class=badge id=jfcount></span></div>
+          <div class=sec-note style="margin-bottom:10px">Never applied to by the bot. A job you start yourself (a pasted link, Retry, Apply anyway) always goes through.</div>
+          <div class=filterbar>
+            <input class=in id=jfadd list=jfknown maxlength=80 placeholder="Company to block" aria-label="Company to block"
+              onkeydown="if(event.key==='Enter')blockCompany()">
+            <datalist id=jfknown></datalist>
+            <button class="btn btn-primary btn-sm" onclick=blockCompany()>Block</button>
+            <input class=in id=jfq placeholder="Find in the list&hellip;" aria-label="Find in the list" style="margin-left:auto" oninput=renderCompanies()>
+          </div>
+          <div class=filterbar id=jfcompanies></div>
+        </div>
+        <div class="card card-pad">
+          <div class=sec-title style="font-size:15px;margin-bottom:10px">Skipped jobs <span class=badge id=jfskipcount></span></div>
+          <div id=jfskipped class=sec-note>Loading&hellip;</div>
         </div>
       </div>
 
@@ -2255,7 +2422,7 @@ async function saveTo(path,body){
   let d={};
   try{d=await(await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();}catch(e){}
   if(d.ok!==true)toast(d.error||'NOT saved. The file may be damaged: see the dashboard log.');
-  return d.ok===true;
+  return d.ok===true&&d;
 }
 function toast(msg){
   const c=document.getElementById('toasts');
@@ -2267,12 +2434,13 @@ function toast(msg){
 const VIEWS=[
   {id:'dashboard',label:'Dashboard'},{id:'live',label:'Live View'},
   {id:'find',label:'Find & Apply'},{id:'mygh',label:'MyGreenhouse'},
-  {id:'apps',label:'Applications'},{id:'interviews',label:'Interviews'},{id:'blockers',label:'Blockers'},
-  {id:'review',label:'Needs Review'},
+  {id:'apps',label:'Applications'},{id:'interviews',label:'Interviews'},{id:'needs',label:'Needs You'},
   {id:'resumes',label:'Resume Versions'},{id:'coverletters',label:'Cover Letters'},
-  {id:'analytics',label:'Analytics'},{id:'answers',label:'Answer Brain'},{id:'visa',label:'Visa Tracker'}];
+  {id:'analytics',label:'Analytics'},{id:'answers',label:'Answer Brain'},{id:'visa',label:'Visa Tracker'},
+  {id:'filters',label:'Job Filters'}];
 let analyticsCache=null;
 function showView(id){
+  if(id==='blockers'||id==='review')id='needs';      // pages this one replaced
   document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
   const v=document.getElementById('view-'+id);if(v)v.classList.add('active');
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.toggle('active',n.dataset.view===id));
@@ -2280,10 +2448,10 @@ function showView(id){
   document.getElementById('pagetitle').textContent=meta?meta.label:id;
   localStorage.setItem('view',id);
   if(id==='answers'&&!learnedItems.length)loadLearned();
-  if(id==='blockers')loadBlockers();
-  if(id==='review')loadReview();
+  if(id==='needs')loadNeeds();
   if(id==='interviews')loadInterviews();
   if(id==='visa'){loadVisa();loadVisaProfile();}
+  if(id==='filters')loadFilters();
   if(id==='resumes')loadDocuments('resume');
   if(id==='coverletters')loadDocuments('cover_letter');
   if(id==='analytics'||id==='dashboard')loadAnalytics();
@@ -2483,7 +2651,7 @@ function filterHist(){const q=document.getElementById('histq').value.toLowerCase
 async function retryOne(btn){
   const url=btn.dataset.url;if(!url)return;
   const real=(submitMode=='submit'||(submitMode=='default'&&DEFAULT_SUBMIT));
-  if(!confirm('Re-apply to this job?'+(real?' This SUBMITS a real application.':' (dry-run — fills only)')))return;
+  if(!confirm((btn.dataset.ask||'Re-apply to this job?')+(real?' This SUBMITS a real application.':' (dry-run — fills only)')))return;
   btn.disabled=true;btn.textContent='…';
   let n=0;
   try{n=(await(await fetch('/api/retry',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({urls:[url],submit:submitMode})})).json()).queued;}catch(e){}
@@ -2584,7 +2752,7 @@ function badge(s){let c=BCLS[s]||(s&&s.indexOf('skip')==0?'muted':'info');return
 const STATE_LABEL={queued:'Queued',applying:'Applying…',submitted:'Submitted',submitted_unconfirmed:'Submitted?',
   dry_run:'Dry run',verify_needed:'Needs code',verify_timeout:'Code timeout',captcha_blocked:'Captcha',error:'Error',
   skipped_captcha:'Skipped: captcha',skipped_no_form:'Skipped: no form',skipped_unavailable:'Skipped: gone',
-  skipped_location:'Skipped: outside US',
+  skipped_location:'Skipped: outside US',skipped_defense:'Skipped: defense',
   skipped_irrelevant:'Skipped: off-target',skipped_duplicate:'Duplicate',skipped_cooldown:'Cooldown'};
 function fmtAgo(ts){
   if(!ts)return '';
@@ -2673,7 +2841,7 @@ function sparkline(values,color){
 }
 
 /* ---------------- executive summary (dashboard) ---------------- */
-let lastSummary={reached_ats:0,reached_today:0,total:0,dry_run:0,interviews:0,offers:0,blockers:0};
+let lastSummary={reached_ats:0,reached_today:0,total:0,dry_run:0,interviews:0,offers:0,questions:0,ready:0};
 let realityState='idle', realityMsg='', realityData={};
 function sparkSeries(bucket){
   if(!analyticsCache||!analyticsCache.timeline)return null;
@@ -2725,11 +2893,14 @@ function coachCard(title,body,btnLabel,onclick){
   return '<div class="card coach"><h4>'+esc(title)+'</h4><p>'+esc(body)+'</p>'
     +'<button class="btn btn-primary btn-sm self-start" onclick="'+onclick+'">'+esc(btnLabel)+' →</button></div>';
 }
-function renderCoach(blockersN,dryN,unconfN){
+function renderCoach(questionsN,readyN,dryN,unconfN){
   const cards=[];
-  if(blockersN>0)cards.push(coachCard('Mine the blocker queue',
-    blockersN+' form field(s) stopped an application and are waiting for a rule. Answer once — reused forever.',
-    'Open Blockers',"goMineBlockers()"));
+  if(readyN>0)cards.push(coachCard('Send what is ready',
+    readyN+' held application(s) have all their answers and only wait for your click.',
+    'Open Ready to send',"goNeeds('ready')"));
+  if(questionsN>0)cards.push(coachCard('Answer open questions',
+    questionsN+' question(s) are holding applications back. Answer once — reused forever.',
+    'Open Questions',"goNeeds('questions')"));
   if(dryN>0)cards.push(coachCard('Submit your dry-runs',
     dryN+' filled-but-not-submitted application(s). Flip to Auto-submit and file them for real.',
     'Review dry-runs',"goSubmitDryRuns()"));
@@ -2738,10 +2909,7 @@ function renderCoach(blockersN,dryN,unconfN){
     'Open Applications',"goReclaimHiddenWins()"));
   return cards.length?cards.join(''):'<div class="sec-note">Nothing needs your attention right now — nice.</div>';
 }
-function goMineBlockers(){
-  showView('blockers');
-  setTimeout(()=>{const el=document.querySelector('#blockersList input.in');if(el)el.focus();},300);
-}
+function goNeeds(tab){needsTab(tab);showView('needs');}
 function goSubmitDryRuns(){
   showView('find');
   const submitBtn=[...document.querySelectorAll('#submitseg button')].find(b=>b.dataset.m==='submit');
@@ -2778,7 +2946,7 @@ function renderDashboard(){
     {label:'Offer',value:s.offers||0}]);
   document.getElementById('realitybox').innerHTML=renderReality(realityState,realityMsg,realityData);
   document.getElementById('supply').innerHTML=renderSupply(lastByAts);
-  document.getElementById('coach').innerHTML=renderCoach(s.blockers||0,s.dry_run||0,realityData.unconfirmed||0);
+  document.getElementById('coach').innerHTML=renderCoach(s.questions||0,s.ready||0,s.dry_run||0,realityData.unconfirmed||0);
 }
 async function loadReality(){
   let d;try{d=await(await fetch('/api/reality')).json();}catch(e){return;}
@@ -2905,12 +3073,19 @@ function renderBarChart(items,descMap){
 /* ---------------- pending question banner ---------------- */
 let askCur=null;
 let askMulti=false;
-function isMultiSelect(q){return /select all|choose all|check all/i.test(q||'');}
+// The bot reads from the form whether several answers fit; the wording is only a
+// fallback for questions stored before it did.
+function isMultiSelect(q,multi){return !!multi||/(select|choose|check|mark) all|all that apply/i.test(q||'');}
+let askKey=null;
 function renderAsk(p){
   const box=document.getElementById('askbanner');
-  if(!p){box.style.display='none';askCur=null;askMulti=false;return;}
+  if(!p){box.style.display='none';askCur=null;askKey=null;askMulti=false;return;}
+  // Redrawing the same question on every refresh would clear what you've picked.
+  const key=p.ts+p.question;
+  if(askKey===key)return;
+  askKey=key;askCur=null;
   box.style.display='block';
-  askMulti=isMultiSelect(p.question);
+  askMulti=isMultiSelect(p.question,p.multi);
   document.getElementById('askq').textContent='“'+p.question+'”   ('+(p.company||'')+')'
     +(askMulti?'  — pick as many as apply, then Save':'');
   const optsBox=document.getElementById('askopts');
@@ -2979,197 +3154,178 @@ function updateMygh(d){
   if(note&&d.mygh.msg)note.textContent=d.mygh.msg;
 }
 
-/* ---------------- session log (answers saved from Blockers/Needs Review, this run) ---------------- */
+/* ---------------- session log (answers saved on Needs You, this run) ---------------- */
 async function loadSessionLog(){
   let d;try{d=await(await fetch('/api/session_log')).json();}catch(e){return;}
   const items=d.items||[];
   const html=(!items.length)?'<div class="sec-note" style="padding:4px 0">Nothing saved yet this session.</div>'
     :'<div class="coach-grid">'+items.map(it=>{
-      const src=it.source==='blockers'?'Blockers':'Needs Review';
       const when=new Date(it.ts*1000).toLocaleTimeString();
       const cos=it.company?(' &middot; '+esc(it.company)):'';
       return '<div class="card card-pad">'
-        +'<div class=filterbar style="margin-bottom:6px"><span class=tag>'+src+'</span>'
-        +'<span class="sec-note">'+when+esc(cos)+'</span></div>'
+        +'<div class="sec-note" style="margin-bottom:6px">'+when+cos+'</div>'
         +'<div style="font-weight:600;margin-bottom:6px">'+esc(it.question)+'</div>'
         +'<div class="sec-note">'+esc(it.answer)+'</div></div>';
     }).join('')+'</div>';
-  const a=document.getElementById('sessionLogBlockers');if(a)a.innerHTML=html;
-  const b=document.getElementById('sessionLogReview');if(b)b.innerHTML=html;
+  document.getElementById('sessionLog').innerHTML=html;
 }
 
-/* ---------------- blockers ---------------- */
-async function loadBlockers(){
-  let d;try{d=await(await fetch('/api/blockers')).json();}catch(e){return;}
-  const items=(d.items||[]).sort((a,b)=>(b.seen||1)-(a.seen||1));
-  setBadge('nb-blockers',items.length);
+/* ---------------- needs you (open questions + applications ready to send) ---------------- */
+let needs={questions:[],ready:[],always:[],sending:{},send_notes:{}},sendTimer=0;
+async function loadNeeds(){
+  let d;
+  try{d=await(await fetch('/api/needs-you')).json();}catch(e){return;}
+  // What you are typing stays, with the cursor, when the page is drawn again.
+  const at=document.activeElement,typed={},key=at&&at.dataset?at.dataset.card:'',pos=key?[at.selectionStart,at.selectionEnd]:0;
+  document.querySelectorAll('#needsList input[data-card]').forEach(e=>{if(e.value!==e.defaultValue)typed[e.dataset.card]=e.value;});
+  needs=d;
+  const manual=needs.ready.filter(a=>!(a.id in needs.sending));
+  document.getElementById('autosend').checked=needs.auto_send;
+  setBadge('nb-needs',needs.questions.length+needs.ready.length);
+  document.querySelector('#needstabs [data-t=questions]').textContent='Questions ('+needs.questions.length+')';
+  document.querySelector('#needstabs [data-t=ready]').textContent='Ready to send ('+manual.length+')';
+  document.getElementById('needsList').innerHTML=needs.questions.length?needGroups()
+    :emptyState('No open questions','Every question the bot has hit so far has an answer.','✓');
+  document.getElementById('readyList').innerHTML=manual.length?
+    '<div class=filterbar style="margin-bottom:12px"><button class="btn btn-primary btn-sm" onclick="sendAll()">Send all ('+manual.length+')</button></div>'
+    +manual.map(readyCard).join('')
+    :emptyState('Nothing to send','Applications you stopped with Undo, or that need your click, are listed here.','✓');
+  document.querySelectorAll('#needsList input[data-card]').forEach(e=>{
+    if(e.dataset.card in typed)e.value=typed[e.dataset.card];
+    if(key&&e.dataset.card===key){e.focus();e.setSelectionRange(...pos);}});
+  showSending(Date.now());
+  document.getElementById('alwaysList').innerHTML=!needs.always.length?'':
+    '<div class="sec-note" style="margin-bottom:6px">Always-guess list ('+needs.always.length+') — these don\'t hold an application anymore. Click one to undo:</div>'
+    +'<div class=filterbar style="flex-wrap:wrap">'+needs.always.map(k=>
+      '<button type=button class=chip data-id="'+esc(k)+'" onclick="needAct({key:this.dataset.id,action:\'unguess\'},\'Removed. It holds an application again next time\')">'+esc(k)+' &times;</button>').join('')+'</div>';
   loadSessionLog();
-  const c=document.getElementById('blockersList');
-  if(!items.length){c.innerHTML=emptyState('No blockers','Every question the bot has hit so far has an answer.','✓');return;}
-  c.innerHTML='<div class=coach-grid>'+items.map((it,i)=>{
-    const sev=(it.seen||1)>=5?'bad':(it.seen||1)>=2?'warn':'muted';
-    const cos=(it.companies||[]).slice(0,3).join(', ')+((it.companies||[]).length>3?'…':'');
-    const multi=isMultiSelect(it.question);
-    const opts=(it.options&&it.options.length)
-      ?'<div class=filterbar style="margin-bottom:8px;flex-wrap:wrap">'+it.options.map(o=>
-        '<button type=button class=chip data-id="'+esc(it.match)+'" onclick="pickBlockerOption(this,'+i+',this.dataset.id,'+multi+')">'+esc(o)+'</button>').join('')+'</div>':'';
-    return '<div class="card card-pad">'
-      +'<div class=filterbar style="margin-bottom:8px"><span class="badge '+sev+'">&times;'+(it.seen||1)+'</span>'
-      +'<span class=tag>'+esc(it.field_type||'field')+'</span>'
-      +'<span class="sec-note">'+esc(cos)+'</span></div>'
-      +'<div style="font-weight:600;margin-bottom:8px;min-height:40px">'+esc(it.question)+'</div>'
-      +opts
-      +'<input class=in id="blk-ans-'+i+'" placeholder="Type an answer to resolve…" style="width:100%;margin-bottom:8px">'
-      +'<div class=filterbar>'
-      +'<button class="btn btn-primary btn-sm" data-id="'+esc(it.match)+'" onclick="resolveBlocker(this.dataset.id,'+i+')">Save &amp; resolve</button>'
-      +'<button class="btn btn-soft btn-sm" data-id="'+esc(it.match)+'" onclick="skipBlocker(this.dataset.id)">Skip</button>'
-      +'</div></div>';}).join('')+'</div>';
+  filterNeeds();
 }
-function pickBlockerOption(btn,i,match,multi){
-  if(multi){
-    btn.classList.toggle('on');
-    const vals=[...btn.parentElement.querySelectorAll('.chip.on')].map(b=>b.textContent);
-    document.getElementById('blk-ans-'+i).value=vals.join(', ');
-    return;
-  }
-  btn.parentElement.querySelectorAll('.chip').forEach(b=>b.classList.remove('on'));
-  btn.classList.add('on');
-  document.getElementById('blk-ans-'+i).value=btn.textContent;
-  resolveBlocker(match,i);
-}
-async function resolveBlocker(match,i){
-  const el=document.getElementById('blk-ans-'+i);const ans=(el?el.value:'').trim();
-  if(!ans){toast('Type an answer first');return;}
-  if(!await saveTo('/api/blockers',{match,action:'resolve',answer:ans}))return;
-  toast('Saved — reused automatically from now on');
-  loadBlockers();
-}
-async function skipBlocker(match){
-  if(!confirm('Skip this one? It stays unanswered next time it comes up.'))return;
-  if(!await saveTo('/api/blockers',{match,action:'skip'}))return;
-  toast('Skipped');
-  loadBlockers();
-}
-
-/* ---------------- needs review (guessed answers) ---------------- */
-let reviewGroups=[];
-async function loadReview(){
-  let d;try{d=await(await fetch('/api/review')).json();}catch(e){return;}
-  const items=d.items||[];
-  setBadge('nb-review',items.length);
-  loadSessionLog();
-  renderSkippedList(d.skipped||[]);
-  const c=document.getElementById('reviewList');
-  const stats=document.getElementById('reviewStats');
-  if(!items.length){
-    stats.innerHTML='';
-    c.innerHTML=emptyState('Nothing to review','No held applications have a guessed answer waiting on you right now.','✓');
-    return;
-  }
-  // Group every guess by its EXACT question text — the same screening question
-  // (visa status, GPA, location…) gets asked by many companies verbatim, so
-  // without this the panel used to show one near-identical card per application.
-  const groups={};
-  items.forEach(it=>{
-    (it.guesses||[]).forEach(g=>{
-      const grp=groups[g.question]||(groups[g.question]={question:g.question,note:g.note,learnable:g.learnable,options:[],apps:[]});
-      if((g.options||[]).length>grp.options.length)grp.options=g.options;   // keep the richest option set seen
-      grp.apps.push({id:it.id,company:it.company,role:it.role,shot:it.shot,ats:it.ats,ts:it.ts});
-    });
+function needGroups(){
+  let out='',open='';
+  needs.questions.forEach((c,i)=>{
+    const g=c.group,id=g?g.id:'-';
+    if(id!==open||!i){
+      const n=needs.questions.filter(x=>g?x.group&&x.group.id===g.id:!x.group).length;
+      out+=(i?'</section>':'')+'<section class=need-group><h3>'+(g?esc(g.company)+' <span class="sec-note">'+esc(g.role)+' &middot; '
+        +g.left+' question'+(g.left===1?'':'s')+' left'+(g.left>n?' ('+(g.left-n)+' of them shown above)':'')+(needs.auto_send?', then it is sent':'')+'</span>'
+        :'Other questions <span class="sec-note">no application is waiting for these</span>')+'</h3>';
+      open=id;
+    }
+    out+=needCard(c,i);
   });
-  reviewGroups=Object.values(groups).sort((a,b)=>b.apps.length-a.apps.length);
-  const top=reviewGroups[0];
-  stats.innerHTML='<span class="badge muted">'+items.length+' application'+(items.length===1?'':'s')+'</span>'
-    +'<span class="badge info">'+reviewGroups.length+' unique question'+(reviewGroups.length===1?'':'s')+'</span>'
-    +(top&&top.apps.length>1?'<span class="badge warn">most repeated: &times;'+top.apps.length+' &mdash; '+esc(trunc(top.question,46))+'</span>':'');
-  c.innerHTML=reviewGroups.map((g,gi)=>{
-    const companies=[...new Set(g.apps.map(a=>a.company))];
-    const companyLabel=companies.slice(0,3).join(', ')+(companies.length>3?' +'+(companies.length-3)+' more':'');
-    const appsList=g.apps.map(a=>
-      '<div class=review-app>'
-      +(a.shot?'<img src="/api/shot?f='+encodeURIComponent(a.shot)+'" onclick="window.open(this.src)">':'')
-      +'<div class=review-app-meta><b>'+esc(a.company)+'</b> <span class="sec-note">'+esc(a.role||'')+'</span></div>'
-      +'<span class=tag>'+esc(a.ats||'')+'</span>'
-      +'<button class="btn btn-soft btn-sm" data-id="'+esc(a.id)+'" onclick="retryReview(this.dataset.id)">&#8635; Retry</button>'
-      +'<button class="btn btn-soft btn-sm" data-id="'+esc(a.id)+'" onclick="dismissReview(this.dataset.id)">Dismiss</button>'
-      +'</div>').join('');
-    return '<div class="card card-pad review-group">'
-      +'<div class=filterbar style="margin-bottom:8px">'
-      +'<span class="badge '+(g.apps.length>1?'warn':'muted')+'">&times;'+g.apps.length+'</span>'
-      +'<span class="sec-note">'+esc(companyLabel)+'</span></div>'
-      +'<div style="font-weight:700;font-size:15px;margin-bottom:6px">'+esc(g.question)+'</div>'
-      +'<div class="sec-note" style="margin-bottom:10px">'+esc(g.note)+(g.learnable?'':' <span style="opacity:.7">(not saveable — see screenshots)</span>')+'</div>'
-      +(g.learnable&&g.options.length?('<div class=filterbar style="margin-bottom:8px;flex-wrap:wrap">'+g.options.map(o=>
-        '<button type=button class=chip onclick="pickReviewOption(this,'+gi+','+isMultiSelect(g.question)+')">'+esc(o)+'</button>').join('')+'</div>'):'')
-      +'<div class=filterbar style="margin-bottom:4px">'
-      +(g.learnable?('<input class=in id="rvg-'+gi+'" placeholder="'+(g.options.length?'…or type an answer':'Correct answer…')+'" style="flex:1;min-width:160px">'
-        +'<button class="btn btn-primary btn-sm" onclick="resolveReviewGroup('+gi+')">Save &amp; learn</button>'):'')
-      +'<button class="btn btn-soft btn-sm" onclick="skipReviewGroup('+gi+')" '
-      +'title="Stop holding this question for review — the bot will just guess it from now on">Always guess this</button>'
-      +'</div>'
-      +'<details><summary>Show '+g.apps.length+' affected application'+(g.apps.length===1?'':'s')+'</summary>'
-      +'<div class=review-apps>'+appsList+'</div></details>'
-      +'</div>';
-  }).join('');
-  filterReview();
+  return out+'</section>';
 }
-function filterReview(){
-  const q=(document.getElementById('reviewq').value||'').toLowerCase();
-  document.querySelectorAll('#reviewList .review-group').forEach(el=>{
-    el.style.display=(!q||el.innerText.toLowerCase().includes(q))?'':'none';
-  });
+function showSending(t0){
+  clearTimeout(sendTimer);
+  const el=document.getElementById('sending'),apps=needs.ready.filter(a=>a.id in needs.sending);
+  if(!apps.length){el.innerHTML='';return;}
+  const left=Math.max(...apps.map(a=>needs.sending[a.id]))-(Date.now()-t0)/1000;
+  const names=[...new Set(apps.map(a=>a.company))],who=names.slice(0,3).join(', ')+(names.length>3?' +'+(names.length-3)+' more':'');
+  el.innerHTML='<div class="card card-pad need-sending"><span>'+(apps.length>1?'Sending '+apps.length+' applications (':'Sending to ')+'<b>'+esc(who)+'</b>'
+    +(apps.length>1?')':'')+(left>0?' in '+Math.ceil(left)+' seconds':'&hellip;')+'</span><button class="btn btn-soft btn-sm" onclick="undoSend()">Undo</button></div>';
+  sendTimer=left>0?setTimeout(()=>showSending(t0),Math.min(1000,left*1000+20)):setTimeout(loadNeeds,700);
 }
-function renderSkippedList(keys){
-  const el=document.getElementById('reviewSkipped');if(!el)return;
-  if(!keys.length){el.innerHTML='';return;}
-  el.innerHTML='<div class="sec-note" style="margin-bottom:6px">Always-guess list ('+keys.length+') — these won\'t be held for review anymore. Click one to undo:</div>'
-    +'<div class=filterbar style="flex-wrap:wrap">'+keys.map(k=>
-      '<button type=button class=chip data-id="'+esc(k)+'" onclick="unskipReview(this.dataset.id)">'+esc(k)+' &times;</button>').join('')+'</div>';
+function undoSend(){needAct({action:'undo',keys:Object.keys(needs.sending)},'Stopped. It waits under Ready to send');}
+function sendAll(){
+  const ids=needs.ready.filter(a=>!(a.id in needs.sending)).map(a=>a.id);
+  if(confirm('Send '+ids.length+' application'+(ids.length===1?'':'s')+' now, for real?'))
+    needAct({action:'send_all',keys:ids},'Queued to send').then(()=>setTimeout(loadNeeds,1500));
 }
-function pickReviewOption(btn,gi,multi){
-  const inp=document.getElementById('rvg-'+gi);
-  if(multi){
-    btn.classList.toggle('on');
-    const vals=[...btn.parentElement.querySelectorAll('.chip.on')].map(b=>b.textContent);
-    inp.value=vals.join(', ');
-    return;
-  }
-  btn.parentElement.querySelectorAll('.chip').forEach(b=>b.classList.remove('on'));
-  btn.classList.add('on');
-  inp.value=btn.textContent;
-  resolveReviewGroup(gi);
+async function setAutoSend(box){
+  if(!await needAct({action:'auto',on:box.checked},box.checked?'On: sent after your last answer':'Off: you send each one yourself'))box.checked=!box.checked;
 }
-async function resolveReviewGroup(gi){
-  const g=reviewGroups[gi];if(!g)return;
-  const el=document.getElementById('rvg-'+gi);const ans=(el?el.value:'').trim();
-  if(!ans){toast('Type an answer first');return;}
-  if(!await saveTo('/api/review',{action:'resolve_question',question:g.question,answer:ans}))return;
-  toast('Saved — reused for all '+g.apps.length+' application(s) waiting on it');
-  loadReview();
+function afterAnswer(d){
+  if(d.only&&!d.sending.length&&!d.left.length)return 'Saved for '+d.only+' only';
+  const l=[...d.left].sort((a,b)=>a.n-b.n)[0];
+  return 'Saved'+(d.only?' for '+d.only+' only':'')+(d.sending.length?'. Last answer: sending now':l?'. '+l.n+' more question'+(l.n===1?'':'s')+' for '+l.company:'. Reused automatically from now on');
 }
-async function skipReviewGroup(gi){
-  const g=reviewGroups[gi];if(!g)return;
-  if(!confirm('Stop holding "'+g.question+'" for review across all '+g.apps.length+' application(s) — the bot will just guess it from now on (undo anytime from the list at the top).'))return;
-  if(!await saveTo('/api/review',{action:'skip_question',question:g.question}))return;
-  toast('Will auto-guess this from now on');
-  loadReview();
+function shotImg(a){return a.shot?'<img src="/api/shot?f='+encodeURIComponent(a.shot)+'" alt="Screenshot of the form" onerror="this.remove()" onclick="window.open(this.src)">':'';}
+function needCard(c,i){
+  const multi=isMultiSelect(c.question,c.multi),n=c.apps.length;
+  const cos=c.companies.slice(0,3).join(', ')+(c.companies.length>3?' +'+(c.companies.length-3)+' more':'');
+  let why='';
+  if(c.lost)why='<b>Original question not saved.</b> This is an old card. Check the screenshot, or press Retry: the bot then answers it again together with the question above it.';
+  else if(c.confirm)why='The bot would answer <b>'+c.bad+'</b>, so it stopped to ask you. A '+c.bad+' counts for <b>'+esc(c.company)+' only</b>. A '+(c.bad==='Yes'?'No':'Yes')+' is used everywhere.';
+  else if(c.saved)why='You answered <b>'+esc(c.saved)+'</b>, '+(c.fits?'but the bot couldn\'t fill it in. Confirm it or change it.'
+    :c.options.length?'but this form offers these:':'but the form still needs an answer.');
+  else if(!c.learnable)why=esc(c.note)+' (can\'t be answered here: see the screenshot)';
+  else if(c.blank)why='Required, and left blank.';
+  else if(n)why=esc(c.note.startsWith(c.question)?c.note.slice(c.question.length).trim():c.note);
+  return '<div class="card card-pad review-group need">'
+    +'<div class=filterbar style="margin-bottom:8px"><span class="badge '+(n>1?'warn':'muted')+'">'
+    +(n?n+' application'+(n===1?'':'s')+' waiting':'seen '+c.seen+'&times;')+'</span><span class="sec-note">'+esc(cos)+'</span></div>'
+    +(c.above?'<div class=need-above><div class="sec-note">Question above</div><div>'+esc(c.above)+'</div>'
+      +'<div class="sec-note" style="margin-top:4px">The bot answered: <b>'+esc(c.above_answer)+'</b></div></div>':'')
+    +'<div style="font-weight:700;font-size:15px;margin-bottom:6px">'+esc(c.ask)+'</div>'
+    +(why?'<div class="sec-note" style="margin-bottom:10px">'+why+'</div>':'')
+    +(c.learnable&&c.options.length?'<div class=filterbar style="margin-bottom:8px;flex-wrap:wrap">'+c.options.map(o=>
+      '<button type=button class=chip onclick="pickNeed(this,'+i+','+multi+')">'+esc(o)+'</button>').join('')+'</div>':'')
+    +'<div class=filterbar style="margin-bottom:4px">'
+    +(c.learnable?'<input class=in id="need-'+i+'" data-card="'+c.id+'" aria-label="Your answer" placeholder="'+(multi?'Pick all that apply…':c.options.length?'Pick one above…':'Your answer…')+'" style="flex:1;min-width:160px"'
+      +(c.fits?' value="'+esc(c.saved)+'"':'')+'><button class="btn btn-primary btn-sm" onclick="answerNeed('+i+')">Save</button>':'')
+    +(c.blank||c.confirm?'':'<button class="btn btn-soft btn-sm" onclick="guessNeed('+i+')" title="Stop holding applications for this question. The bot guesses it from now on">Always guess this</button>')
+    +(n?'':'<button class="btn btn-soft btn-sm" onclick="skipNeed('+i+')">Skip</button>')+'</div>'
+    +(n?'<details><summary>Show '+n+' waiting application'+(n===1?'':'s')+'</summary><div class=review-apps>'+c.apps.map(a=>
+      '<div class=review-app>'+shotImg(a)+'<div class=review-app-meta><b>'+esc(a.company)+'</b> <span class="sec-note">'+esc(a.role)+'</span></div>'
+      +'<span class=tag>'+esc(a.ats)+'</span>'
+      +'<button class="btn btn-soft btn-sm" data-id="'+esc(a.id)+'" onclick="sendHeld(this,true)">&#8635; Retry</button>'
+      +'<button class="btn btn-soft btn-sm" data-id="'+esc(a.id)+'" onclick="dismissHeld(this)">Dismiss</button></div>').join('')+'</div></details>':'')
+    +'</div>';
 }
-async function unskipReview(key){
-  if(!await saveTo('/api/review',{action:'unskip',key}))return;
-  toast('Removed — held for review again next time');
-  loadReview();
+function readyCard(a){
+  return '<div class="card card-pad review-group need"><div class=review-app style="border:0;padding:0">'+shotImg(a)
+    +'<div class=review-app-meta><b>'+esc(a.company)+'</b> <span class="sec-note">'+esc(a.role)+'</span></div><span class=tag>'+esc(a.ats)+'</span>'
+    +'<button class="btn btn-primary btn-sm" data-id="'+esc(a.id)+'" onclick="sendHeld(this,false)">Send</button>'
+    +'<button class="btn btn-soft btn-sm" data-id="'+esc(a.id)+'" onclick="dismissHeld(this)">Dismiss</button></div>'
+    +(needs.send_notes[a.id]?'<div class="sec-note" style="margin-top:8px"><b>'+esc(needs.send_notes[a.id])+'</b></div>':'')
+    +'<details open><summary>'+a.answers.length+' answer'+(a.answers.length===1?'':'s')+' it was waiting for</summary>'+a.answers.map(x=>
+      '<div style="margin-top:8px"><div class="sec-note">'+esc(x.question)+'</div><div>'+(x.guess?'<i>the bot will guess</i>':esc(x.answer))+'</div></div>').join('')
+    +'</details></div>';
 }
-async function retryReview(id){
-  if(!confirm('Retry this application now, submitting for real?'))return;
-  if(!await saveTo('/api/review',{id,action:'retry',submit:'submit'}))return;
-  toast('Retry queued');
-  loadReview();
+function needsTab(t){
+  document.querySelectorAll('#needstabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+  document.getElementById('needsList').hidden=t!=='questions';
+  document.getElementById('readyList').hidden=t!=='ready';
 }
-async function dismissReview(id){
-  if(!confirm('Dismiss this? It stays a dry run — you can still submit it from Applications later.'))return;
-  if(!await saveTo('/api/review',{id,action:'dismiss'}))return;
-  toast('Dismissed');
-  loadReview();
+function filterNeeds(){
+  const q=(document.getElementById('needsq').value||'').toLowerCase();
+  document.querySelectorAll('.need').forEach(el=>{el.style.display=(!q||el.textContent.toLowerCase().includes(q))?'':'none';});
+  document.querySelectorAll('.need-group').forEach(g=>{g.hidden=![...g.querySelectorAll('.need')].some(e=>e.style.display!=='none');});
+}
+async function needAct(body,done){
+  const d=await saveTo('/api/needs-you',body);
+  if(!d)return false;
+  toast(typeof done==='function'?done(d):done);await loadNeeds();return true;
+}
+function pickNeed(btn,i,multi){
+  const inp=document.getElementById('need-'+i),chips=[...btn.parentElement.querySelectorAll('.chip')];
+  if(multi)btn.classList.toggle('on');
+  else chips.forEach(b=>b.classList.toggle('on',b===btn));
+  inp.value=chips.filter(b=>b.classList.contains('on')).map(b=>b.textContent).join(', ');
+  if(!multi)answerNeed(i);
+}
+async function answerNeed(i){
+  const c=needs.questions[i],ans=(document.getElementById('need-'+i).value||'').trim();
+  if(!ans){toast('Type or pick an answer first');return;}
+  await needAct({id:c.id,action:'answer',answer:ans},afterAnswer);
+}
+function guessNeed(i){
+  const c=needs.questions[i];
+  if(confirm('Stop holding applications for "'+c.question+'"? The bot will guess it from now on (undo anytime at the bottom of this page).'))
+    needAct({id:c.id,action:'guess'},'Will guess this from now on');
+}
+function skipNeed(i){
+  if(confirm('Skip this one? It stays unanswered next time it comes up.'))needAct({id:needs.questions[i].id,action:'skip'},'Skipped');
+}
+async function sendHeld(btn,open){
+  if(!confirm(open?'This application still has an open question. Retry it now, submitting for real?':'Send this application now, for real?'))return;
+  btn.disabled=true;
+  if(!await needAct({id:btn.dataset.id,action:'send'},'Queued to send'))btn.disabled=false;
+}
+function dismissHeld(btn){
+  if(confirm('Dismiss this? It stays a dry run — you can still submit it from Applications later.'))
+    needAct({id:btn.dataset.id,action:'dismiss'},'Dismissed');
 }
 
 /* ---------------- interviews (RecordStore) ---------------- */
@@ -3269,6 +3425,45 @@ async function deleteVisa(id){
   if(!await saveTo('/api/records',{kind:'visa',action:'delete',id}))return;
   toast('Milestone deleted');
   loadVisa();
+}
+/* ---------------- job filters ---------------- */
+let jf={companies:[],skipped:[],known:[]};
+async function loadFilters(){
+  try{jf=await(await fetch('/api/job-filter')).json();}
+  catch(e){document.getElementById('jfskipped').textContent='The dashboard is not answering. Reload the page.';return;}
+  document.getElementById('jfdamaged').style.display=jf.damaged?'':'none';
+  document.getElementById('jfon').checked=jf.on;
+  const read=document.getElementById('jfread');read.checked=jf.read;read.disabled=!jf.on;
+  document.getElementById('jfknown').innerHTML=jf.known.map(n=>'<option value="'+esc(n)+'">').join('');
+  document.getElementById('jfcount').textContent=jf.companies.length;
+  document.getElementById('jfskipcount').textContent=jf.total;
+  renderCompanies();
+  document.getElementById('jfskipped').innerHTML=jf.skipped.map(s=>
+    '<div class=jf-row><div><b>'+esc(s.company)+'</b> '+esc(s.title)+'<br><span class=sec-note>'+esc(s.why)+'</span></div>'
+    +(/^https?:/.test(s.url)?'<a class="btn btn-soft btn-sm" target=_blank rel=noopener href="'+esc(s.url)+'">View job</a>':'')
+    +'<button class="btn btn-soft btn-sm" data-url="'+esc(s.url)+'" data-ask="Apply to this job anyway?" onclick=retryOne(this)>Apply anyway</button></div>').join('')
+    +(jf.total>jf.skipped.length?'<div class=sec-note style="padding-top:10px">Showing the newest '+jf.skipped.length+' of '+jf.total+'.</div>':'')
+    ||'Nothing skipped yet. Jobs the filter leaves out are listed here with the reason.';
+}
+function renderCompanies(){
+  const q=document.getElementById('jfq').value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
+  document.getElementById('jfcompanies').innerHTML=jf.companies.filter(c=>(c.id+' '+c.name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'')).includes(q)).map(c=>
+    '<button class="chip" title="Unblock" data-id="'+esc(c.id)+'" data-name="'+esc(c.name)+'" onclick=unblockCompany(this)>'+esc(c.name)+' &#10005;</button>').join('')
+    ||'<span class=sec-note>'+(q?'No blocked company matches.':'No company is blocked.')+'</span>';
+}
+async function setFilter(key,box){
+  await saveTo('/api/job-filter',{action:'set',key,on:box.checked});
+  loadFilters();
+}
+async function blockCompany(){
+  const i=document.getElementById('jfadd'),company=i.value.trim();if(!company)return;
+  if(await saveTo('/api/job-filter',{action:'block',company})){i.value='';toast(company+' is blocked');}
+  loadFilters();
+}
+async function unblockCompany(b){
+  if(!confirm('Unblock '+b.dataset.name+'? The bot may apply to its jobs again.'))return;
+  if(await saveTo('/api/job-filter',{action:'unblock',company:b.dataset.id}))toast(b.dataset.name+' is unblocked');
+  loadFilters();
 }
 async function loadVisa(){
   let d;try{d=await(await fetch('/api/records?kind=visa')).json();}catch(e){return;}
@@ -3389,7 +3584,7 @@ async function poll(){
   renderAsk(d.pending);
   updateExpand(d);
   updateMygh(d);
-  lastSummary={...d.summary,interviews:d.interviews,offers:d.offers,blockers:d.blockers};
+  lastSummary={...d.summary,interviews:d.interviews,offers:d.offers,questions:d.questions,ready:d.ready};
   renderDashboard();
   const q=document.getElementById('queueb');
   q.innerHTML=d.queue.length?d.queue.map(liveRow).join(''):'<div class=emptycell>Nothing queued yet.</div>';
@@ -3403,8 +3598,7 @@ async function poll(){
   setBadge('nb-apps',d.summary.total);
   setBadge('nb-live',d.queue_total);
   setBadge('nb-answers',d.learned);
-  setBadge('nb-blockers',d.blockers);
-  setBadge('nb-review',d.review);
+  setBadge('nb-needs',d.questions+d.ready);
   setBadge('nb-interviews',d.interviews);
   setBadge('nb-visa',d.visa);
   setBadge('nb-resumes',d.resumes);
@@ -3424,7 +3618,7 @@ async function loadLearned(){
   const profile=learnedItems.filter(it=>(it.source||'')==='profile').length;
   document.getElementById('answerstats').innerHTML=
     statTile('var(--ok)',bank,'Bank rules')+statTile('var(--info)',saved,'Learned while applying')+statTile('var(--warn)',profile,'Profile answers');
-  const answered=learnedItems.length, open=lastSummary.blockers||0, universe=answered+open;
+  const answered=learnedItems.length, open=lastSummary.questions||0, universe=answered+open;
   const pct=universe?Math.round(100*answered/universe):100;
   document.getElementById('coverageCard').style.display='block';
   document.getElementById('coveragePct').textContent=pct+'% covered';
@@ -3445,6 +3639,8 @@ function renderLearned(){
     const src=it.source||'learned';
     const badge=src==='bank'?'<span class="badge ok">Bank</span>':
                 src==='profile'?'<span class="badge warn">Profile</span>':
+                src==='choice'?'<span class="badge info">Form choice</span>':
+                src==='confirmed'?'<span class="badge warn">'+esc(it.company||'One company')+' only</span>':
                 '<span class="badge info">Saved</span>';
     const qtext=esc(it.question||it.match||'');
     const qcell='<td class=detail>'+badge+' '+qtext
@@ -3460,7 +3656,7 @@ function renderLearned(){
 async function saveLearned(btn){
   const ta=btn.closest('tr').querySelector('textarea');
   btn.textContent='…';btn.disabled=true;
-  if(!await saveTo('/api/learned',{action:'edit',match:ta.dataset.m,answer:ta.value}))return;
+  if(!await saveTo('/api/learned',{action:'edit',match:ta.dataset.m,answer:ta.value})){btn.textContent='Save';btn.disabled=false;return;}
   btn.textContent='✓ saved';toast('Answer saved');setTimeout(()=>{btn.textContent='Save';btn.disabled=false;},1200);}
 async function delLearned(btn){
   const tr=btn.closest('tr'),m=tr.querySelector('textarea').dataset.m;

@@ -35,8 +35,10 @@ def test_deeply_nested_body_is_refused(dash):
 
 
 def test_broken_characters_are_replaced_not_fatal(dash):
-    s, _ = ask(dash.port, "POST", "/api/review",
-               '{"action":"resolve_question","question":"Favourite \\ud800 editor?","answer":"vim \\ud800 \\ud83d\\ude00"}', JSON)
+    dash.engine.pending_q.add("Favourite editor?")
+    card = dash.call("/api/needs-you")[1]["questions"][0]["id"]
+    s, _ = ask(dash.port, "POST", "/api/needs-you",
+               '{"action":"answer","id":"' + card + '","answer":"vim \\ud800 \\ud83d\\ude00"}', JSON)
     assert s == 200
     assert dash.engine.learned.all()[0]["answer"] == "vim ? \U0001f600"      # a real emoji survives
     s, _ = ask(dash.port, "POST", "/api/records",
@@ -51,8 +53,9 @@ def test_a_failed_save_is_reported(dash, monkeypatch):
     def full(*a, **k):
         raise OSError(28, "No space left on device")
     monkeypatch.setattr(dash.engine.learned, "save", full)
-    s, body = ask(dash.port, "POST", "/api/review",
-                  '{"action":"resolve_question","question":"Q?","answer":"a"}', JSON)
+    dash.engine.pending_q.add("Q?")
+    card = dash.call("/api/needs-you")[1]["questions"][0]["id"]
+    s, body = ask(dash.port, "POST", "/api/needs-you", '{"action":"answer","id":"' + card + '","answer":"a"}', JSON)
     assert s == 500 and b"No space left" in body
 
 

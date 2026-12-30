@@ -39,7 +39,7 @@ def area(q, req="", tag="textarea"):
 
 def page(*parts):
     return ("<form novalidate><div><label for=first_name>First Name</label><input id=first_name name=name></div>"
-            "<div><input type=file id=resume name=resume></div>" + "".join(parts) + SEND + "</form>")
+            "<div><input type=file id=resume name=resume onchange='this.nextSibling.innerText=this.files[0].name'><p></p></div>" + "".join(parts) + SEND + "</form>")
 
 
 @pytest.fixture

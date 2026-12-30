@@ -143,11 +143,10 @@ def test_dashboard_says_so_when_an_answer_could_not_be_saved(dash, cfg):
     e.review_q.add(company="c", role="r", url="u", ats="x", shot="", guesses=[{"question": q, "note": ""}])
     for name in ("learned_answers", "interviews", "resume_notes", "skipped_review"):
         (cfg.root / "config" / f"{name}.json").write_text("{broken")
-    key = e.pending_q.list()[0]["match"]
+    card = dash.call("/api/needs-you")[1]["questions"][0]["id"]
     for path, body in [
-        ("/api/blockers", {"match": key, "action": "resolve", "answer": "make"}),
-        ("/api/review", {"action": "resolve_question", "question": q, "answer": "make"}),
-        ("/api/review", {"action": "skip_question", "question": q}),
+        ("/api/needs-you", {"id": card, "action": "answer", "answer": "make"}),
+        ("/api/needs-you", {"id": card, "action": "guess"}),
         ("/api/records", {"kind": "interview", "action": "add", "fields": {"company": "x"}}),
         ("/api/documents", {"kind": "resume", "filename": "r.pdf", "fields": {"tag": "t"}}),
     ]:
@@ -161,9 +160,11 @@ def test_dashboard_answer_is_saved_and_cleared_everywhere(dash):
     e = dash.engine
     e.pending_q.add(q)
     e.review_q.add(company="c", role="r", url="u", ats="x", shot="", guesses=[{"question": q, "note": ""}])
-    r = dash.call("/api/review", {"action": "resolve_question", "question": q, "answer": "make"})
+    card, = dash.call("/api/needs-you")[1]["questions"]
+    r = dash.call("/api/needs-you", {"id": card["id"], "action": "answer", "answer": "make"})
     assert r[1]["ok"] and e.learned.get(q) == "make"
-    assert e.pending_q.list() == [] and e.review_q.list() == []
+    d = dash.call("/api/needs-you")[1]
+    assert e.pending_q.list() == [] and d["questions"] == [] and [a["company"] for a in d["ready"]] == ["c"]
 
 
 def test_the_page_tells_you_when_a_save_failed(dash, cfg):
@@ -174,13 +175,13 @@ def test_the_page_tells_you_when_a_save_failed(dash, cfg):
         b = p.chromium.launch()
         page = b.new_page()
         page.goto(f"http://127.0.0.1:{dash.port}/")
-        page.evaluate("showView('blockers'); loadBlockers()")
-        page.wait_for_selector("#blk-ans-0")
+        page.evaluate("showView('needs')")
+        page.wait_for_selector("#need-0")
         for text, toast in (("{broken", "NOT saved"), ("[]", "Saved")):
             path.write_text(text)
-            page.fill("#blk-ans-0", "make")
+            page.fill("#need-0", "make")
             page.evaluate("document.getElementById('toasts').innerHTML='';"
-                          "resolveBlocker(%s,0)" % json.dumps(dash.engine.pending_q.list()[0]["match"]))
+                          "answerNeed(0)")
             page.wait_for_function("t=>document.getElementById('toasts').innerText.includes(t)", arg=toast)
         b.close()
     assert dash.engine.learned.get("What is your favourite build tool?") == "make"

@@ -17,6 +17,7 @@ from .apply import GreenhouseApplier, applier_for
 from .config import load_config
 from .discover import Job, discover, discover_all, fetch_job, fetch_posting
 from .excel_log import log_application
+from .job_filter import JobFilter
 from .llm import LLM
 from .match import rank_jobs
 from .resume import parse_resume
@@ -177,6 +178,15 @@ def _split_job_url(url: str) -> tuple[str, str, str]:
     return "greenhouse", token, job_id
 
 
+def skipped_by_filter(tracker, job, job_filter) -> bool:
+    """Record and report a job the job filter rules out."""
+    why = job_filter.reason(job, fetch=(lambda: fetch_job(job.company, job.job_id)) if job.ats == "greenhouse" else None)
+    if why:
+        tracker.record(job, "skipped_defense", why)
+        print(f"  · skip ({why}): {job.company_name or job.company} — {job.title}")
+    return bool(why)
+
+
 def job_key_from_url(url: str) -> str:
     """The tracker's key for this posting (same as Job.key)."""
     ats, token, job_id = _split_job_url(url)
@@ -334,6 +344,7 @@ def watch_loop(cfg, llm, interval_min: int) -> None:
                 if cap < len(fresh):
                     print(f"   → applying to the top {cap} best-matching of {len(fresh)} "
                           "this cycle.\n")
+                job_filter = JobFilter(cfg)
                 handled = 0  # same per-run cap + human-ish delay as one-off runs
                 for job in fresh:
                     if handled >= cap:
@@ -343,6 +354,8 @@ def watch_loop(cfg, llm, interval_min: int) -> None:
                     if llm.relevance_filter and not llm.is_relevant(job.title, job.description):
                         tracker.record(job, "skipped_irrelevant", "relevance gate")
                         print(f"   ⏭  Skipping (not a software role): {job.title}")
+                        continue
+                    if skipped_by_filter(tracker, job, job_filter):
                         continue
                     print(f"   🌐 Opening in Chrome & applying [{job.ats}] → {job.company_name} — {job.title}")
                     done = apply_once(
@@ -513,6 +526,7 @@ def main() -> int:
     cap = int(cfg.settings.get("max_applications_per_run", 15))
     delay = int(cfg.settings.get("delay_between_applications_seconds", 45))
     submitted = 0
+    job_filter = JobFilter(cfg)
 
     try:
         for job in jobs:
@@ -536,6 +550,9 @@ def main() -> int:
                     tracker.record(job, "skipped_irrelevant", "relevance gate")
                     print(f"  · skip (not software-domain): {job.company_name or job.company} — {job.title}")
                     continue
+
+            if not args.once and skipped_by_filter(tracker, job, job_filter):
+                continue
 
             print(f"\n🌐 Opening in Chrome & applying [{job.ats}]:")
             _print_job(job, icon="→")

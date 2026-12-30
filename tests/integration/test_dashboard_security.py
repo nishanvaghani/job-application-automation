@@ -10,7 +10,7 @@ JOB = "https://jobs.lever.co/acme/123"
     ("/api/retry", {"urls": [JOB], "submit": "submit"}),
     ("/api/apply", {"keys": ["x"]}),
     ("/api/learned", {"action": "delete", "match": "x"}),
-    ("/api/review", {"action": "unskip", "key": "x"}),
+    ("/api/needs-you", {"action": "unguess", "key": "x"}),
     ("/api/records", {"kind": "visa", "action": "add", "fields": {"a": 1}}),
 ])
 @pytest.mark.parametrize("headers", [

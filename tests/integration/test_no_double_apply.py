@@ -256,5 +256,5 @@ def test_a_database_error_fails_one_job_not_the_worker(cfg, llm, engine_cls, mon
 def test_a_review_card_stays_when_its_link_cannot_be_retried(dash):
     r = dash.engine.review_q
     r.add(company="c", role="r", url="https://evil.example/x", ats="x", shot="", guesses=[{"question": "q", "note": ""}])
-    out = dash.call("/api/review", {"id": r.list()[0]["id"], "action": "retry"})[1]
+    out = dash.call("/api/needs-you", {"id": r.list()[0]["id"], "action": "send"})[1]
     assert out["ok"] is False and out["error"] and len(r.list()) == 1

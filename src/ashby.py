@@ -12,6 +12,7 @@ import time
 
 from playwright.sync_api import Page
 
+from . import shots
 from .apply import GreenhouseApplier, _clean_label, _norm, pick_option
 from .discover import Job
 
@@ -54,7 +55,7 @@ class AshbyApplier(GreenhouseApplier):
         self._tick(f"filled {filled} field(s), {asked} via AI — reviewing before submit…")
 
         shot = self.shots / f"{job.company}_{job.job_id}.png"
-        page.screenshot(path=str(shot), full_page=True)
+        shots.save(page, shot)
         detail = f"filled={filled} llm_answered={asked} shot={shot.name} [ashby]"
         self._flag_if_uncertain(shot, job)
 
@@ -83,7 +84,7 @@ class AshbyApplier(GreenhouseApplier):
                 return "submitted", detail
             if self._spam_blocked(page):
                 block_shot = self.shots / f"{job.company}_{job.job_id}_captcha_blocked.png"
-                page.screenshot(path=str(block_shot), full_page=True)
+                shots.save(page, block_shot)
                 return ("captcha_blocked",
                         detail + f" (reCAPTCHA flagged the submission as spam — "
                         f"finish this one manually in your own browser; see {block_shot.name})")
@@ -110,7 +111,7 @@ class AshbyApplier(GreenhouseApplier):
                 self._check_required_consents(page)
                 page.wait_for_timeout(700)
         fail = self.shots / f"{job.company}_{job.job_id}_submit_failed.png"
-        page.screenshot(path=str(fail), full_page=True)
+        shots.save(page, fail)
         if result == "unconfirmed":
             return "submitted_unconfirmed", detail + (
                 " (submit clicked; no confirmation seen — likely submitted, not retried "
@@ -160,7 +161,7 @@ class AshbyApplier(GreenhouseApplier):
             if iid in ("_systemfield_name", "_systemfield_email"):
                 continue
             label = self._label_for(page, inp)
-            if not label or "search" in _norm(label) or self._leave_for_now(inp, label):
+            if not label or self._is_site_search(inp, label) or self._leave_for_now(inp, label):
                 continue
             # Only a REAL type-ahead goes through the suggestion list. A label that
             # merely mentions a place ("salary based on your location?") is an
@@ -289,7 +290,7 @@ class AshbyApplier(GreenhouseApplier):
             if choice is not None and data["btns"][choice]["on"]:
                 continue
             if choice is None:
-                if not any(u["question"] == label for u in self._uncertain):   # runs twice per form
+                if not any(u["question"] == self._full_question(label) for u in self._uncertain):   # runs twice per form
                     self._flag_guess(label, f"{label} (no option matches '{want[:40]}')", options=opts)
             else:
                 btn = g.locator("button").nth(choice)

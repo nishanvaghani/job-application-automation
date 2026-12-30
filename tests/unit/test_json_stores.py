@@ -15,7 +15,7 @@ G = [{"question": "q", "note": "n", "learnable": True}]
 STORES = {
     "learned": (LearnedAnswers, lambda s, n: s.save(f"question {n * 7}", "a"), lambda s: len(s.all())),
     "pending": (PendingQuestions, lambda s, n: s.add(f"question {n * 7}"), lambda s: len(s.list())),
-    "review": (ReviewQueue, lambda s, n: s.add(company="c", role="r", url="u", ats="x", shot="", guesses=list(G)),
+    "review": (ReviewQueue, lambda s, n: s.add(company="c", role="r", url=f"u{n}", ats="x", shot="", guesses=list(G)),
                lambda s: len(s.list())),
     "skipped": (SkippedQuestions, lambda s, n: s.add(f"question {n * 7}"), lambda s: len(s.list())),
     "records": (RecordStore, lambda s, n: s.add({"n": n}), lambda s: len(s.list())),

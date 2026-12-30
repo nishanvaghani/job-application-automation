@@ -1,13 +1,14 @@
 """When are two form questions "the same", so a saved answer can be reused?
 
 Shared by every store that looks questions up by similarity (learned answers,
-the LLM answer cache, the skip list, Needs Review). Similarity of spelling alone
+the LLM answer cache, the skip list, the Needs You page). Similarity of spelling alone
 is not enough: "authorized to work in the UK?" and "...in the US?" are 95% alike
 and have opposite answers. So a fuzzy match also has to pass same_question().
 """
 from __future__ import annotations
 
 import re
+import unicodedata
 from difflib import SequenceMatcher
 
 # Skills whose name is mostly punctuation would otherwise all become "c".
@@ -15,17 +16,27 @@ _SYMBOL_SKILLS = ((re.compile(r"\bc ?\+\+"), " cpp "), (re.compile(r"\bc ?#"), "
                   (re.compile(r"\bf ?#"), " fsharp "))
 
 
+def visible(text: str) -> str:
+    """`text` without the characters nobody can see (zero-width spaces, soft hyphens):
+    inside a word they would hide it from every check."""
+    text = text or ""
+    return text if text.isascii() else "".join(c for c in text if unicodedata.category(c) != "Cf")
+
+
 def _company_re(company: str) -> re.Pattern:
     return re.compile(rf"(?<!\w){re.escape(company)}(?!\w)", re.IGNORECASE)
+
+
+def without_company(text: str, company: str = "") -> str:
+    """`text` with the employer's name (as a whole word) removed."""
+    name = (company or "").strip()
+    return _company_re(name).sub(" ", text or "") if name else text or ""
 
 
 def normkey(question: str, company: str = "") -> str:
     """Lowercase letters/digits only, with the employer's name (as a whole word)
     removed, so the same question from two companies gets the same key."""
-    q = question or ""
-    if company.strip():
-        q = _company_re(company.strip()).sub(" ", q)
-    q = q.lower()
+    q = without_company(question, company).lower()
     for pat, word in _SYMBOL_SKILLS:
         q = pat.sub(word, q)
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", " ", q)).strip()
@@ -139,8 +150,11 @@ def same_question(key_a: str, key_b: str, raw_a: str = "", raw_b: str = "") -> b
 def similarity(a: str, b: str, floor: float) -> float:
     """SequenceMatcher ratio, or 0.0 as soon as it's known to be under `floor`
     (the cheap upper bounds make scanning thousands of saved answers fast)."""
+    size = len(a) + len(b)
+    if size and 2 * min(len(a), len(b)) / size < floor:     # before the costly setup below
+        return 0.0
     m = SequenceMatcher(None, a, b)
-    if m.real_quick_ratio() < floor or m.quick_ratio() < floor:
+    if m.quick_ratio() < floor:
         return 0.0
     r = m.ratio()
     return r if r >= floor else 0.0

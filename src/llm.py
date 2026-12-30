@@ -86,7 +86,8 @@ SOFTWARE_TITLES = (
     "web developer", "application developer", "java developer", "java engineer",
     "python developer", "python engineer",
     "systems engineer", "platform engineer", "distributed systems", "cloud engineer",
-    "devops engineer", "site reliability engineer", "sre",
+    "devops", "site reliability", "sre", "data engineer", "cloud developer",
+    "cloud infrastructure engineer", "platform developer",
 )
 # Role words meaning it's NOT a software-engineering job (even if it mentions tech/systems).
 NONSOFTWARE_TITLES = (

@@ -22,12 +22,15 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 # The same key LearnedAnswers uses, so a pending key maps 1:1 onto a learned key.
+from .choices import MultiOptions
 from .json_store import JsonStore
 from .question_match import normkey as _normkey
 
 
 class PendingQuestions(JsonStore):
     """File-backed, thread-safe queue of unanswered questions (idempotent by key)."""
+    shape = {**dict.fromkeys(("match", "question", "field_type", "role", "first_seen", "last_seen"), str),
+             "options": [str], "companies": [str], "seen": int}
 
     # ------------------------------------------------------------------ mutate
     def add(self, question: str, options=None, company: str = "",
@@ -38,6 +41,7 @@ class PendingQuestions(JsonStore):
         if not key:
             return False
         opts = [str(o) for o in (options or []) if str(o).strip()]
+        multi = isinstance(options, MultiOptions)
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         with self._writing():
             if not self._ready():
@@ -48,6 +52,8 @@ class PendingQuestions(JsonStore):
                     it["last_seen"] = now
                     if opts and len(opts) > len(it.get("options", [])):
                         it["options"] = opts   # keep the richest option set seen
+                    if opts:
+                        it["multi"] = multi
                     cos = it.setdefault("companies", [])
                     if company and company not in cos:
                         cos.append(company)
@@ -56,6 +62,7 @@ class PendingQuestions(JsonStore):
                 "match": key,
                 "question": question,
                 "options": opts,
+                "multi": multi,
                 "field_type": field_type,
                 "role": role,
                 "companies": [company] if company else [],
@@ -78,7 +85,7 @@ class PendingQuestions(JsonStore):
     def remove_for(self, question: str, company: str = "") -> bool:
         """Clear any queued entry for this question — same normalized key
         LearnedAnswers uses — so a question answered live (or otherwise resolved)
-        doesn't keep sitting in the Blockers queue asking to be answered again."""
+        doesn't keep sitting on the Needs You page asking to be answered again."""
         key = _normkey(question, company)
         return bool(key) and self.remove(key)
 

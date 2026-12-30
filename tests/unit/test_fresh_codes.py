@@ -18,6 +18,6 @@ def test_fresh_only_waits_for_the_new_code(monkeypatch):
     assert f.fetch_candidates(datetime.now(timezone.utc), company="mygreenhouse", fresh_only=True) == ["NEW22222"]
 
 
-def test_applications_still_get_every_candidate(monkeypatch):
+def test_an_application_gets_only_its_own_new_code_once_it_is_there(monkeypatch):
     f = fetcher(monkeypatch, [OLD, OTHER, NEW])
-    assert f.fetch_candidates(datetime.now(timezone.utc), company="acme") == ["NEW22222", "OLD11111", "OTH33333"]
+    assert f.fetch_candidates(datetime.now(timezone.utc), company="acme") == ["NEW22222"]
