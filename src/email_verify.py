@@ -168,20 +168,24 @@ class EmailCodeFetcher:
         return None
 
     def fetch_candidates(self, sent_after: datetime, company: str = "", limit: int = 6,
-                         timeout_s: int = 180, poll_s: int = 6) -> list[str]:
+                         timeout_s: int = 180, poll_s: int = 6, fresh_only: bool = False) -> list[str]:
         """Return up to `limit` recent security codes, MOST-LIKELY FIRST, to try
         in turn. Handles many code emails (overlapping/repeat submissions) and
         minor timing/company-label mismatches — the right code is usually among
-        the latest few. Polls until at least one appears, else []."""
+        the latest few. Polls until at least one appears, else [].
+
+        fresh_only: only this company's codes that arrived after `sent_after`, for
+        sites that lock you out after a few wrong codes (MyGreenhouse does)."""
+        only = {"fresh_only": True} if fresh_only else {}
         method = self.method()
         if not method:
             return []
         deadline = time.time() + timeout_s
         while time.time() < deadline:
             try:
-                cands = (self._candidates_gmail(sent_after, company, limit)
+                cands = (self._candidates_gmail(sent_after, company, limit, **only)
                          if method == "gmail_api"
-                         else self._candidates_imap(sent_after, company, limit))
+                         else self._candidates_imap(sent_after, company, limit, **only))
             except GmailTokenDead:
                 dead = self.token_file.with_suffix(".json.dead")
                 self.token_file.rename(dead)
@@ -199,7 +203,7 @@ class EmailCodeFetcher:
         return []
 
     @staticmethod
-    def _rank(rows: list[tuple], limit: int) -> list[str]:
+    def _rank(rows: list[tuple], limit: int, fresh_only: bool = False) -> list[str]:
         """rows = (epoch_ms, code, company_matched, after_click). Rank:
         company-matched & after-click → company-matched → after-click → rest,
         each newest first. Dedupe codes, preserve order.
@@ -221,6 +225,8 @@ class EmailCodeFetcher:
             ts, _code, comp_ok, after = r
             tier = 0 if (comp_ok and after) else 1 if comp_ok else 2 if after else 3
             return (tier, -ts)
+        if fresh_only:
+            rows = [r for r in rows if r[2] and r[3]]
         out, seen = [], set()
         for _ts, code, _c, _a in sorted(rows, key=key):
             if code not in seen:
@@ -228,7 +234,8 @@ class EmailCodeFetcher:
                 out.append(code)
         return out[:limit]
 
-    def _candidates_gmail(self, sent_after: datetime, company: str, limit: int) -> list[str]:
+    def _candidates_gmail(self, sent_after: datetime, company: str, limit: int,
+                          fresh_only: bool = False) -> list[str]:
         access = self._access_token()
         headers = {"Authorization": f"Bearer {access}"}
         q = "newer_than:1d (\"security code\" OR \"verification code\" OR from:greenhouse)"
@@ -252,9 +259,10 @@ class EmailCodeFetcher:
             ts = float(msg.get("internalDate", 0))
             comp_ok = _company_in_subject(company, subj) if company else True
             rows.append((ts, code, comp_ok, ts >= after_ms))
-        return self._rank(rows, limit)
+        return self._rank(rows, limit, fresh_only)
 
-    def _candidates_imap(self, sent_after: datetime, company: str, limit: int) -> list[str]:
+    def _candidates_imap(self, sent_after: datetime, company: str, limit: int,
+                         fresh_only: bool = False) -> list[str]:
         rows = []
         with imaplib.IMAP4_SSL("imap.gmail.com") as imap:
             imap.login(self.cfg.gmail_user, self.cfg.gmail_app_password)
@@ -278,7 +286,7 @@ class EmailCodeFetcher:
                 comp_ok = _company_in_subject(company, subj) if company else True
                 after = bool(dt and dt >= sent_after - timedelta(seconds=20))
                 rows.append((ts, code, comp_ok, after))
-        return self._rank(rows, limit)
+        return self._rank(rows, limit, fresh_only)
 
     # ---------------------------------------------------------------- gmail api
     def _access_token(self) -> str:

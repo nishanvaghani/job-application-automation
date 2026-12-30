@@ -417,7 +417,7 @@ class Engine:
     def _mygh_worker(self, query: str, submit_mode: str, date: str = "1",
                      location: str = "", max_jobs: int = 25) -> None:
         from playwright.sync_api import sync_playwright
-        from .mygreenhouse import MyGreenhouse
+        from .mygreenhouse import MyGreenhouse, SearchFilterError
         from .email_verify import EmailCodeFetcher
         from .apply import GreenhouseApplier
         try:
@@ -467,6 +467,9 @@ class Engine:
             extra = f" ({dupes} already-applied skipped)" if dupes else ""
             self.mygh_msg = f"✓ Queued {n} new MyGreenhouse job(s) for '{query}'{extra} — applying below."
             self.mygh_state = "done"
+        except SearchFilterError as exc:
+            self.mygh_msg = f"{exc} Nothing was queued."
+            self.mygh_state = "error"
         except Exception as exc:  # noqa: BLE001
             self.mygh_msg = f"MyGreenhouse failed: {type(exc).__name__}: {exc}"
             self.mygh_state = "error"

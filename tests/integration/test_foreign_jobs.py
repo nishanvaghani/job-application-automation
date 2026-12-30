@@ -3,6 +3,7 @@ applied to if one gets into the queue anyway."""
 import pytest
 from playwright.sync_api import sync_playwright
 
+from mygh_page import search_page
 from src.discover import Job
 from src.mygreenhouse import MyGreenhouse
 from src.tracker import Tracker
@@ -61,9 +62,7 @@ def test_search_drops_foreign_cards(cfg, fast):
     cfg.settings["discovery"] = {"title_keywords": ["Software"], "locations": ["United States", "Remote"]}
     cards = [("razorpay/1", ["Bengaluru"]), ("a/2", ["Dallas, TX"]), ("b/3", ["Remote", "Poland"]),
              ("c/4", ["Bengaluru", "Austin, TX"]), ("d/5", ["Remote"]), ("e/6", ["Chennai, India"])]
-    html = "<input placeholder='Search for a job title'>" + "".join(
-        f"<div data-provides='search-result'><a href='/jobs/{h}'></a><h4>Software Engineer</h4>"
-        + "".join(f"<span class=tag-text>{t}</span>" for t in tags) + "</div>" for h, tags in cards)
+    html = search_page([(h, tags, True, True) for h, tags in cards])       # even if Greenhouse lets them through
     with sync_playwright() as p:
         b = p.chromium.launch()
         pg = b.new_page()
