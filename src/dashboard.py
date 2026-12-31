@@ -472,6 +472,8 @@ class Engine:
             allowed = [u for u in urls if _key(u) not in held]
             n_filtered = len(mg.filtered) + len(urls) - len(allowed)
             filtered = f" {n_filtered} skipped by your job filter." if n_filtered else ""
+            if mg.note:
+                filtered += " " + mg.note
             harvested = len(allowed)
             urls = [u for u in allowed if not tracker.already_handled(_key(u))]
             dupes = harvested - len(urls)

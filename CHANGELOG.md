@@ -5,6 +5,10 @@ fixed, and behavior changes worth remembering later. Not every small tweak;
 line-level fixes live in the code/git history. Newest first.
 
 ## 2026-12-30
+- **MyGreenhouse searches wait when told "too many requests".** Greenhouse stops loading
+  the list for about a minute when it is scrolled too fast; the bot took that for the end
+  and missed the rest. It now waits as long as Greenhouse asks, scrolls more gently and
+  goes on. If the limit does not lift, the dashboard says how many listings were read.
 - **Applications send themselves after your last answer.** Once every open question of a
   held application is answered it goes out after 10 seconds, with an Undo button. "Ready to
   send" now only lists the ones you stopped or that need a click, with "Send all". Switch it

@@ -21,7 +21,7 @@ I built this for my own job search. Over ten weeks it handled the full volume of
 | Company career boards discovered automatically | **3,788** (2,056 Greenhouse · 1,460 Ashby · 272 Lever) |
 | Screening answers learned and reused | **3,822** |
 | Error rate across 3,682 attempts | **2.3%** |
-| Codebase | ~11.7k lines of Python (26 modules) + a Manifest V3 Chrome extension |
+| Codebase | ~14.8k lines of Python (37 modules) + a Manifest V3 Chrome extension |
 
 ![Control Center dashboard](docs/screenshots/dashboard.png)
 <sub>Screenshots use a demo workspace with a fictional candidate and sample history
@@ -339,7 +339,9 @@ passwordless via a one-time email code (reusing the same Gmail integration as
 submit verification), then extracts public `job-boards.greenhouse.io/<company>/jobs/<id>`
 links. Applying to the results still goes through the normal Greenhouse applier —
 MyGreenhouse is a *discovery* source only, not a separate apply path. It's
-dashboard-only (no CLI flag).
+dashboard-only (no CLI flag). When Greenhouse says "too many requests" the search
+waits as long as it is asked to, then goes on; if it had to stop early, the
+panel says how many listings were read.
 
 ## Freshness priority, Excel log & scheduling
 - **Newest first.** Each ATS exposes a listing time, so matched jobs are sorted
