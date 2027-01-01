@@ -33,6 +33,25 @@ _BOARD_RE = re.compile(r"(?:job-)?boards\.greenhouse\.io/[a-z0-9_.-]+/jobs/\d+",
 _INTERNAL_RE = re.compile(r"my\.greenhouse\.io/(?:jobs|postings)/[\w-]+", re.I)
 
 
+# What the search page says when it has been scrolled too fast.
+SLOW_DOWN = re.compile(r"too many requests|\bwait (?:for )?(?:a|one|\d+) (?:more )?(?:min|sec)", re.I)
+SLOW_DOWN_WAITS = 3             # waits in a row that bring nothing new, then give up
+SLOW_DOWN_TOTAL = 12            # and waits in one search, so it always ends
+
+
+def slow_down_seconds(retry_after: str, text: str) -> int:
+    """How long to stand still: what the server asked for, else what the page says,
+    else a minute. Never under 10 seconds nor over 5 minutes."""
+    said = re.search(r"\b(\d{1,9}) (?:more )?(min|sec)", text or "", re.I)
+    if re.fullmatch(r"\d{1,9}", (retry_after or "").strip()):
+        seconds = int(retry_after)
+    elif said:
+        seconds = int(said[1]) * (60 if said[2].lower() == "min" else 1)
+    else:
+        seconds = 60
+    return max(10, min(seconds, 300))
+
+
 def outside_us(tags: list[str], allow: list[str]) -> bool:
     """A search result's tags (places, and words like "Hybrid") show no US place.
     ANY US place keeps the job. A bare city or country counts too: "Bengaluru" has
@@ -86,6 +105,8 @@ class MyGreenhouse:
         self.cfg = cfg
         self.codes = code_fetcher
         self.email = cfg.profile.get("email", "")
+        self.filtered = []      # (job, why) the last harvest() left out
+        self.note = ""          # what the last harvest() could not read, for the dashboard
 
     @staticmethod
     def _p(progress, msg: str) -> None:
@@ -479,6 +500,9 @@ class MyGreenhouse:
             page.wait_for_timeout(2000)
             place = self._set_filters(page, want, date_posted)
         self._p(progress, f"searching in {place}…")
+        refused: list[str] = []         # one Retry-After header per "too many requests" answer
+        page.on("response", lambda resp: resp.status == 429 and resp.url.startswith(BASE + "/")
+                and refused.append(resp.headers.get("retry-after", "")))
         # Both choices are now in the address. Opening it afresh shows only the
         # matching jobs; pressing Search leaves the old list up until the answer comes.
         page.goto(page.url, wait_until="domcontentloaded", timeout=45000)
@@ -572,6 +596,16 @@ class MyGreenhouse:
         # don't pay for scrolling through the entire list.
         _absorb(_read_cards())     # cards already on the page before any scrolling
         prev, stable = len(seen_hrefs), 0
+        pause_ms, waits, all_waits = 1000, 0, 0
+        self.note = ""
+
+        def _slow_down_text() -> str:
+            """The page's own "too many requests" message, looked for outside the job cards."""
+            said = page.evaluate("""() => [...document.querySelectorAll('body *')]
+                .filter(e => e.children.length < 4 && e.getClientRects().length
+                    && !e.closest('[data-provides="search-result"]') && !e.querySelector('[data-provides="search-result"]'))
+                .map(e => (e.innerText || '').trim()).filter(t => t && t.length < 200)""")
+            return next((t for t in said if SLOW_DOWN.search(t)), "")
         for _ in range(240):
             if len(urls) >= max_jobs:
                 break
@@ -586,14 +620,49 @@ class MyGreenhouse:
                         e.scrollTop = e.scrollHeight;
                 window.scrollTo(0, document.documentElement.scrollHeight);
             }""")
-            page.wait_for_timeout(1000)
+            page.wait_for_timeout(pause_ms)
             _absorb(_read_cards())
-            if len(seen_hrefs) == prev:
+            if len(seen_hrefs) > prev:
+                stable, waits, prev = 0, 0, len(seen_hrefs)
+                continue
+            # Nothing new: the end of the list, or Greenhouse refusing to load more for
+            # now. Taking the second for the first used to drop the rest of the jobs.
+            text = _slow_down_text()
+            if refused or text:
+                if waits >= SLOW_DOWN_WAITS or all_waits >= SLOW_DOWN_TOTAL:
+                    self.note = (f"Greenhouse stopped loading the list, so only the first {n_cards} listings "
+                                 "were read. Search again later for the rest.")
+                    print(f"  ! MyGreenhouse: {self.note}")
+                    break
+                waits, all_waits = waits + 1, all_waits + 1
+                left = slow_down_seconds(refused[-1] if refused else "", text) + 3
+                while left > 0:
+                    self._p(progress, f"Greenhouse asked to slow down — {n_cards} listings read so far, "
+                                      f"going on after a {left} s wait…")
+                    for _ in range(min(left, 10)):
+                        page.wait_for_timeout(1000)
+                    left -= 10
+                refused.clear()
+                pause_ms = min(pause_ms * 2, 4000)      # and scroll more gently from here on
+                if not seen_hrefs:                      # not even the first page came
+                    page.reload(wait_until="domcontentloaded", timeout=45000)
+                    try:
+                        page.wait_for_selector("[data-provides='search-result']", timeout=10000)
+                    except Exception:  # noqa: BLE001 — refused again, or no job matches
+                        pass
+                    _absorb(_read_cards())
+                else:                                   # the page only asks for more when the list moves
+                    page.evaluate("""() => {
+                        let e = document.querySelector('[data-provides="search-result"]');
+                        for (; e; e = e.parentElement) e.scrollTop -= 400;
+                        window.scrollBy(0, -400);
+                    }""")
+                    page.wait_for_timeout(300)
+                stable = 0
+            else:
                 stable += 1
                 if stable >= 4:      # 4 consecutive no-growth → reached the bottom
                     break
-            else:
-                stable, prev = 0, len(seen_hrefs)
         print(f"  MyGreenhouse: {n_cards} position card(s) loaded")
         print(f"  MyGreenhouse: '{query}' → {len(urls)} US Softare job(s) "
               f"(of {n_cards} cards; skipped {skip_loc} non-US, {skip_fin} non-software, {len(self.filtered)} by the job filter)")

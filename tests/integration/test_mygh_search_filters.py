@@ -16,7 +16,7 @@ def search(cfg):
     cfg.settings["discovery"] = {"title_keywords": ["Software"], "locations": ["United States", "Remote"]}
 
     def go(html, **kw):
-        go.sent, go.url = [], ""
+        go.sent, go.url, go.refused = [], "", 0
         with sync_playwright() as p:
             b = p.chromium.launch()
             pg = b.new_page()
@@ -24,10 +24,14 @@ def search(cfg):
             def serve(r):                                   # never the real site
                 if r.request.method != "GET":
                     go.sent.append(r.request.url)
+                if "/limited" in r.request.url:
+                    go.refused += 1
+                    return r.fulfill(status=429 if "429" in r.request.url else 200, body="")
                 r.fulfill(content_type="text/html", body=html)
             pg.route("**/*", serve)
+            go.mg = MyGreenhouse(cfg, None)
             try:
-                return [u.split(".io/")[1] for u in MyGreenhouse(cfg, None).harvest(pg, **kw)]
+                return [u.split(".io/")[1] for u in go.mg.harvest(pg, **kw)]
             finally:
                 go.url = pg.url
                 b.close()
@@ -97,3 +101,61 @@ def test_never_more_than_the_maximum(search):
 def test_short_and_empty_lists_end(search):
     assert search(search_page([US]), max_jobs=25) == ["a/jobs/1"]
     assert search(search_page([INDIA]), max_jobs=25) == []
+
+
+@pytest.mark.parametrize("says", ["Too many requests. Please wait 1 minute to scroll more.", ""])
+def test_waits_when_greenhouse_says_slow_down_then_reads_the_rest(search, says):
+    told = []
+    got = search(search_page(MANY, limit_after=2, says=says), max_jobs=200, progress=told.append)
+    assert got == [f"co/jobs/{i}" for i in range(1, 61)]
+    assert search.refused <= 4                              # it stood still instead of asking again and again
+    assert any("wait" in t and "36 listings" in t for t in told)
+    assert search.mg.note == ""                             # nothing was missed
+
+
+def test_gives_up_when_the_limit_never_lifts_and_says_so(search):
+    got = search(search_page(MANY, limit_after=2, limit_ms=10**9), max_jobs=200)
+    assert got == [f"co/jobs/{i}" for i in range(1, 37)]
+    assert "first 36 listings" in search.mg.note
+
+
+def test_first_page_refused_is_opened_again(search):
+    assert search(search_page([US], first_refused=True), max_jobs=25) == ["a/jobs/1"]
+    assert search.refused == 1 and search.mg.note == ""
+
+
+def test_a_limit_that_keeps_coming_back_does_not_hold_the_search_for_hours(search, monkeypatch):
+    monkeypatch.setattr("src.mygreenhouse.SLOW_DOWN_TOTAL", 2)
+    got = search(search_page(MANY, limit_after=1), max_jobs=200)
+    assert 12 < len(got) < 60 and f"first {len(got)} listings" in search.mg.note
+
+
+def test_no_wait_when_there_is_no_limit(search):
+    told = []
+    search(search_page(MANY), max_jobs=200, progress=told.append)
+    assert not any("slow down" in t for t in told) and search.mg.note == ""
+
+
+def test_dashboard_tells_you_the_list_was_cut_short(cfg, llm, engine_cls, monkeypatch):
+    import src.apply
+    monkeypatch.setattr(src.apply.GreenhouseApplier, "_launch_browser", lambda self, pw: pw.chromium.launch())
+    monkeypatch.setattr(MyGreenhouse, "login", lambda *a, **k: True)
+    found = []
+
+    def harvest(self, *a, **k):
+        self.note = "Only the first 36 listings were read."
+        return found
+    monkeypatch.setattr(MyGreenhouse, "harvest", harvest)
+    monkeypatch.setattr(engine_cls, "enqueue_urls", lambda self, urls, *a, **k: len(urls))
+    e = engine_cls(cfg, llm)
+    for found[:] in ([], ["https://job-boards.greenhouse.io/a/jobs/1"]):
+        e._mygh_worker("software engineer", "submit")
+        assert e.mygh_state == "done" and e.mygh_msg.endswith("Only the first 36 listings were read.")
+
+
+def test_employers_and_other_sites_cannot_make_the_search_wait(search):
+    told = []
+    html = search_page([US]).replace("<h4>Software Engineer</h4>", "<h4>Software: too many requests, wait 5 minutes</h4>")
+    html += "<script>setTimeout(()=>fetch('https://evilgreenhouse.io/limited/429',{mode:'no-cors'}),250)</script>"
+    assert search(html, max_jobs=25, progress=told.append) == ["a/jobs/1"]
+    assert search.refused and not any("slow down" in t for t in told)
