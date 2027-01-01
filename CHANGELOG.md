@@ -8,6 +8,10 @@ line-level fixes live in the code/git history. Newest first.
 - **Long job titles no longer run into the next column.** Text in the Applications,
   MyGreenhouse, Interviews and Visa Tracker tables wraps inside its own column; in a narrow
   window the table scrolls sideways.
+- **Interview, Visa Tracker, resume and cover letter notes have a length limit.** Up to 200
+  characters for a name, title or tag and 1,000 for notes. A longer one is not saved; your
+  text stays on the page and a message says which field is too long. Fields that are not on
+  the form are refused.
 
 ## 2026-12-30
 - **MyGreenhouse searches wait when told "too many requests".** Greenhouse stops loading

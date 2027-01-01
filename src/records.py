@@ -13,6 +13,26 @@ from datetime import datetime, timezone
 
 from .json_store import JsonStore
 
+# What each dashboard form may save. Anything else is refused.
+FIELDS = {"interview": ("company", "title", "stage", "date", "outcome", "notes"),
+          "visa": ("label", "date", "status", "notes"),
+          **dict.fromkeys(("resume", "cover_letter"), ("tag", "notes", "active"))}
+LIMIT = 200                 # characters in one field, unless LIMITS gives it more
+LIMITS = {"notes": 1000}
+FORM_NAMES = {"title": "Position", "label": "Milestone"}      # where the form calls it something else
+
+
+def cannot_save(kind: str, fields: dict) -> str:
+    """Why the form `kind` can't save these fields, or "" if it can."""
+    for name, value in fields.items():
+        if kind in FIELDS and name not in FIELDS[kind]:
+            return f"this form has no field called {name[:40]!r}"
+        size, limit = len(value if isinstance(value, str) else str(value)), LIMITS.get(name, LIMIT)
+        if size > limit:
+            return (f"{FORM_NAMES.get(name, name.capitalize())} is too long: "
+                    f"{size:,} characters, and the limit is {limit:,}")
+    return ""
+
 
 class RecordStore(JsonStore):
     # ------------------------------------------------------------------- CRUD
