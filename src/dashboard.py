@@ -54,7 +54,7 @@ from .profile_edit import custom_id, update_answer
 from .pending import PendingQuestions
 from .question_answerer import MultiOptions, QuestionAnswerer
 from .reality_check import RealityChecker
-from .records import RecordStore
+from .records import RecordStore, cannot_save
 from .tracker import Tracker, role_key, REACHED_ATS, has_title
 from .uncertain import ReviewQueue, SkippedQuestions
 
@@ -1455,6 +1455,10 @@ def serve(cfg, llm, port: int = 8000) -> None:
                     raise BadRequest("keys must be text")
                 if self.path in ("/api/records", "/api/documents"):
                     _checked(data, fields=dict)
+                    if problem := cannot_save(data.get("kind") or "", data.get("fields") or {}):
+                        raise BadRequest(problem)
+                    if len(data.get("filename") or "") > 255:       # no file name is longer
+                        raise BadRequest("the file name is too long")
                 if self.path in ("/api/job-filter", "/api/needs-you"):
                     _checked(data, on=bool)
             except RecursionError:
