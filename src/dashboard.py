@@ -1939,11 +1939,12 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
 
 .card table{width:100%;border-collapse:collapse}
 table{width:100%;border-collapse:collapse}
-table.tbl-fixed{table-layout:fixed}
+table.tbl-fixed{table-layout:fixed;min-width:1080px}   /* narrower: the card scrolls sideways */
 /* NOTE: don't set overflow on a <td> — non-visible overflow blockifies a table-cell
-   in Chromium (becomes display:block and breaks column widths), so truncate with
-   white-space alone rather than overflow+ellipsis. */
-table.tbl-fixed td:not(.detail):not(:nth-child(3)){white-space:nowrap}
+   in Chromium (becomes display:block and breaks column widths). Long text wraps
+   instead: with nowrap it was drawn over the next column. */
+table.tbl-fixed td{overflow-wrap:anywhere}
+table.tbl-fixed .badge{white-space:normal}
 th,td{padding:11px 13px;text-align:left;border-bottom:1px solid var(--line);font-size:var(--t-sm);vertical-align:top}
 th{color:var(--tx-mut);font-size:11px;text-transform:uppercase;letter-spacing:.05em;font-weight:700}
 tr:last-child td{border-bottom:none}td.detail{color:var(--tx-mut);max-width:320px}
@@ -2164,9 +2165,9 @@ select.in{cursor:pointer}
         <div class=card style="overflow-x:auto">
         <table class=tbl-fixed><thead><tr>
           <th style=width:4%><input type=checkbox onclick="toggleAllRows(this,'myghhistb')" title="Select all"></th>
-          <th style=width:8%>When</th><th style=width:11%>Company</th><th style=width:18%>Position</th>
-          <th style=width:13%>Location</th><th style=width:10%>Status</th><th style=width:6%>Tries</th>
-          <th style=width:19%>Detail</th><th style=width:11%></th></tr></thead>
+          <th style=width:7%>When</th><th style=width:11%>Company</th><th style=width:18%>Position</th>
+          <th style=width:12%>Location</th><th style=width:12%>Status</th><th style=width:6%>Tries</th>
+          <th style=width:17%>Detail</th><th style=width:13%></th></tr></thead>
         <tbody id=myghhistb><tr><td colspan=9 class=emptycell>No MyGreenhouse applications yet.</td></tr></tbody></table>
         </div>
       </div>
@@ -2189,12 +2190,12 @@ select.in{cursor:pointer}
         <div class=card style="overflow-x:auto">
         <table class=tbl-fixed><thead><tr>
           <th style=width:4%><input type=checkbox onclick="toggleAllRows(this,'histb')" title="Select all"></th>
-          <th class=sortable onclick="sortApps(1,this)" style=width:8%>When<span class=arr></span></th>
+          <th class=sortable onclick="sortApps(1,this)" style=width:7%>When<span class=arr></span></th>
           <th class=sortable onclick="sortApps(2,this)" style=width:11%>Company<span class=arr></span></th>
-          <th class=sortable onclick="sortApps(3,this)" style=width:20%>Position<span class=arr></span></th>
-          <th class=sortable onclick="sortApps(4,this)" style=width:10%>Status<span class=arr></span></th>
-          <th style=width:8%>Source</th><th style=width:6%>Tries</th>
-          <th style=width:22%>Detail</th><th style=width:11%></th></tr></thead>
+          <th class=sortable onclick="sortApps(3,this)" style=width:18%>Position<span class=arr></span></th>
+          <th class=sortable onclick="sortApps(4,this)" style=width:12%>Status<span class=arr></span></th>
+          <th style=width:11%>Source</th><th style=width:6%>Tries</th>
+          <th style=width:18%>Detail</th><th style=width:13%></th></tr></thead>
         <tbody id=histb></tbody></table>
         </div>
       </div>
@@ -2226,7 +2227,7 @@ select.in{cursor:pointer}
         <div class=card style="overflow-x:auto">
         <table class=tbl-fixed><thead><tr><th style=width:16%>Company</th><th style=width:22%>Position</th>
           <th style=width:13%>Stage</th><th style=width:11%>Date</th><th style=width:11%>Outcome</th>
-          <th style=width:20%>Notes</th><th style=width:7%></th></tr></thead>
+          <th style=width:16%>Notes</th><th style=width:11%></th></tr></thead>
         <tbody id=interviewsb><tr><td colspan=7 class=emptycell>No interviews logged yet.</td></tr></tbody></table>
         </div>
       </div>
@@ -2352,7 +2353,7 @@ select.in{cursor:pointer}
         </div>
         <div class=card style="overflow-x:auto">
         <table class=tbl-fixed><thead><tr><th style=width:30%>Milestone</th><th style=width:16%>Date</th>
-          <th style=width:14%>Status</th><th style=width:32%>Notes</th><th style=width:8%></th></tr></thead>
+          <th style=width:14%>Status</th><th style=width:29%>Notes</th><th style=width:11%></th></tr></thead>
         <tbody id=visab><tr><td colspan=5 class=emptycell>No timeline entries yet.</td></tr></tbody></table>
         </div>
       </div>

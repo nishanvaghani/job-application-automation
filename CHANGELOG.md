@@ -4,6 +4,11 @@ Notable higher-level changes to this project — new capabilities, real bugs
 fixed, and behavior changes worth remembering later. Not every small tweak;
 line-level fixes live in the code/git history. Newest first.
 
+## 2026-12-31
+- **Long job titles no longer run into the next column.** Text in the Applications,
+  MyGreenhouse, Interviews and Visa Tracker tables wraps inside its own column; in a narrow
+  window the table scrolls sideways.
+
 ## 2026-12-30
 - **MyGreenhouse searches wait when told "too many requests".** Greenhouse stops loading
   the list for about a minute when it is scrolled too fast; the bot took that for the end
